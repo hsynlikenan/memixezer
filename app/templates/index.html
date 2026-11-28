@@ -1,68 +1,67 @@
 {% extends "base.html" %}
-
 {% block content %}
 <section class="hero">
-  <div class="contours" aria-hidden="true">
-    <svg viewBox="0 0 800 700" preserveAspectRatio="xMaxYMax slice">
-      <path d="M0 700 C120 520 260 470 400 400 C560 320 640 200 800 40"/>
-      <path d="M180 700 C300 600 420 560 540 470 C660 380 720 280 800 200"/>
-      <path d="M360 700 C470 650 560 620 650 540 C720 480 770 420 800 370"/>
-    </svg>
-  </div>
-
+  <img class="hero__mark" src="{{ url_for('static', filename='img/logo.png') }}" alt="" width="560" height="560">
   <div class="container hero__inner">
-    <p class="eyebrow reveal">Web &middot; Crypto &middot; Forensics &middot; Linux &middot; Networking</p>
-    <h1 class="hero__title reveal reveal-d1">Find the flaw, <span class="accent">capture</span> the flag.</h1>
-    <p class="hero__lead reveal reveal-d2">{{ app_name }} is a capture-the-flag arena. Break into crafted challenges, recover hidden flags and climb the live scoreboard.</p>
-    <div class="hero__cta reveal reveal-d3">
-      <a href="{{ url_for('challenges.index') }}" class="btn btn--gold">Browse challenges</a>
-      {% if scoreboard_visible %}
-        <a href="{{ url_for('scoreboard.index') }}" class="btn btn--ghost">View scoreboard</a>
-      {% elif not (current_user.is_authenticated) %}
-        <a href="{{ url_for('auth.login') }}" class="btn btn--ghost">Log in</a>
-      {% endif %}
+    <p class="eyebrow">{{ t("Capture the Flag") }}</p>
+    <h1 class="hero__title">{{ t("Learn security by breaking things.") }}</h1>
+    <p class="hero__lead">{{ t("A capture-the-flag arena for web, crypto, forensics, Linux and networking challenges, run by the Khazar Cyber Club.") }}</p>
+    <div class="hero__cta">
+      <a class="btn btn--primary" href="{{ url_for('challenges.index') }}">{{ t("Start solving") }} &rarr;</a>
+      <a class="btn btn--outline" href="{{ url_for('scoreboard.index') }}">{{ t("View scoreboard") }}</a>
     </div>
-    <a href="#stats" class="scroll-hint">Scroll down</a>
   </div>
 </section>
 
-<section class="stats" id="stats" aria-label="{{ app_name }} in numbers">
+<div class="cats">
+  <div class="container">
+    <ul class="cats__list">
+      {% for c in ["Web", "Crypto", "Forensics", "Linux", "Networking", "Misc"] %}<li>{{ t(c) }}</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+
+<section class="stats" id="stats" aria-label="{{ app_name }}">
   <div class="container stats__grid">
-    <div class="stat reveal"><div class="stat__num" data-count="{{ stats.players }}">{{ stats.players }}</div><div class="stat__label">Players</div></div>
-    <div class="stat reveal reveal-d1"><div class="stat__num" data-count="{{ stats.challenges }}">{{ stats.challenges }}</div><div class="stat__label">Challenges</div></div>
-    <div class="stat reveal reveal-d2"><div class="stat__num" data-count="{{ stats.points }}">{{ stats.points }}</div><div class="stat__label">Total points</div></div>
-    <div class="stat reveal reveal-d3"><div class="stat__num">6</div><div class="stat__label">Categories</div></div>
+    <div class="stat"><div class="stat__num" data-count="{{ stats.players }}">{{ stats.players }}</div><div class="stat__label">{{ t("Players") }}</div></div>
+    <div class="stat"><div class="stat__num" data-count="{{ stats.challenges }}">{{ stats.challenges }}</div><div class="stat__label">{{ t("Challenges") }}</div></div>
+    <div class="stat"><div class="stat__num" data-count="{{ stats.points }}">{{ stats.points }}</div><div class="stat__label">{{ t("Total points") }}</div></div>
   </div>
 </section>
 
 <section class="section" id="how-it-works">
   <div class="container">
-    <div class="section__head reveal">
-      <p class="eyebrow">How it works</p>
-      <h2 class="section__title">From first login to <span class="accent">first blood</span>.</h2>
+    <div class="section__head">
+      <p class="eyebrow">{{ t("How it works") }}</p>
+      <h2 class="section__title">{{ t("Four steps from sign-in to flag") }}</h2>
     </div>
-    <ol class="steps">
-      <li class="step reveal">
-        <span class="step__num">01</span>
-        <h3 class="step__title">Log in</h3>
-        <p>Use the credentials your organiser handed out, then set a password of your own.</p>
-      </li>
-      <li class="step reveal reveal-d1">
-        <span class="step__num">02</span>
-        <h3 class="step__title">Pick a challenge</h3>
-        <p>Filter by category and difficulty. Each card shows its points and whether you have solved it.</p>
-      </li>
-      <li class="step reveal reveal-d2">
-        <span class="step__num">03</span>
-        <h3 class="step__title">Capture the flag</h3>
-        <p>Download the attachment, dig in, and submit the flag you recover. Answers are checked instantly.</p>
-      </li>
-      <li class="step reveal reveal-d3">
-        <span class="step__num">04</span>
-        <h3 class="step__title">Climb the board</h3>
-        <p>Every solve adds points. Ties go to whoever got there first, and the scoreboard updates live.</p>
-      </li>
+    <ol class="areas">
+      <li class="area"><span class="area__num">01</span><h3 class="area__title">{{ t("Sign in") }}</h3><p>{{ t("Use the account the club gave you and change your password.") }}</p><a class="more" href="{{ url_for('auth.login') }}">{{ t("Log in") }} &rarr;</a></li>
+      <li class="area"><span class="area__num">02</span><h3 class="area__title">{{ t("Pick a challenge") }}</h3><p>{{ t("Choose by category and difficulty, from web to forensics.") }}</p><a class="more" href="{{ url_for('challenges.index') }}">{{ t("Challenges") }} &rarr;</a></li>
+      <li class="area"><span class="area__num">03</span><h3 class="area__title">{{ t("Find the flag") }}</h3><p>{{ t("Solve it and submit the flag to earn points.") }}</p><a class="more" href="{{ url_for('main.rules') }}">{{ t("Rules") }} &rarr;</a></li>
+      <li class="area"><span class="area__num">04</span><h3 class="area__title">{{ t("Climb the board") }}</h3><p>{{ t("Points and solve times decide your rank.") }}</p><a class="more" href="{{ url_for('scoreboard.index') }}">{{ t("Scoreboard") }} &rarr;</a></li>
     </ol>
   </div>
 </section>
+
+{% if news %}
+<section class="section section--alt">
+  <div class="container">
+    <div class="section__head">
+      <p class="eyebrow">{{ t("Announcements") }}</p>
+      <h2 class="section__title">{{ t("Latest from the club") }}</h2>
+    </div>
+    <ul class="news">
+      {% for n in news %}
+      <li class="news__item">
+        <span class="tag{{ ' tag--red' if loop.first }}">{{ n.tag }}</span>
+        <time datetime="{{ n.published_on.isoformat() }}">{{ n.published_on.strftime('%Y-%m-%d') }}</time>
+        <h3 class="news__title">{{ localized(n, 'title') }}</h3>
+        <p class="news__sum">{{ localized(n, 'summary') }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

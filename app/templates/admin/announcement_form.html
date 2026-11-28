@@ -1,0 +1,23 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import field %}
+{% block admin_title %}{{ t('Edit announcement') if announcement else t('New announcement') }}{% endblock %}
+{% block admin_content %}
+<div class="panel">
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    <div class="form-grid">
+      {{ field(form.tag) }}
+      {{ field(form.published_on) }}
+    </div>
+    {{ field(form.title) }}
+    {{ field(form.title_az) }}
+    {{ field(form.summary) }}
+    {{ field(form.summary_az) }}
+    <div class="field field--check">{{ form.is_active() }} {{ form.is_active.label }}</div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary">{{ t('Save changes') if announcement else t('Create announcement') }}</button>
+      <a class="btn btn--ghost" href="{{ url_for('admin.announcements') }}">{{ t("Cancel") }}</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

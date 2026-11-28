@@ -1,6 +1,11 @@
 /* Live scoreboard: polls the JSON endpoint and animates rank changes. */
 (function () {
   "use strict";
+  var t = window.t || function (k, p) { return p ? k.replace(/\{(\w+)\}/g, function (m, n) { return n in p ? p[n] : m; }) : k; };
+  var picker = document.querySelector("select[data-autosubmit]");
+  if (picker && picker.form) {
+    picker.addEventListener("change", function () { picker.form.submit(); });
+  }
   var table = document.getElementById("sb");
   if (!table) return;
 
@@ -33,7 +38,7 @@
   function setCount(el, value) {
     if (!el) return;
     if (window.animateCount) window.animateCount(el, value, 800);
-    else el.textContent = Number(value).toLocaleString();
+    else el.textContent = Number(value).toLocaleString(document.documentElement.lang === "az" ? "az-AZ" : "en-US");
   }
 
   function render(data) {
@@ -46,7 +51,7 @@
       var id = String(e.user_id);
       var tr = document.createElement("tr");
       tr.dataset.user = id;
-      if (e.rank <= 3) tr.classList.add("rank--" + e.rank);
+      if (e.rank <= 3) tr.classList.add("top-" + e.rank);
       if (id === me) { tr.classList.add("is-you"); myRank = e.rank; }
       if (!(id in prev)) tr.classList.add("is-new");
       else if (e.rank < prev[id]) tr.classList.add("moved-up");
@@ -54,7 +59,7 @@
       tr.appendChild(cell(e.rank, "num"));
       tr.appendChild(cell(e.name));
       tr.appendChild(cell(e.solves, "num"));
-      tr.appendChild(cell(Number(e.score).toLocaleString(), "num score"));
+      tr.appendChild(cell(Number(e.score).toLocaleString(document.documentElement.lang === "az" ? "az-AZ" : "en-US"), "num score"));
       frag.appendChild(tr);
       next[id] = e.rank;
     });
@@ -74,9 +79,9 @@
       if (frozen) {
         var d = new Date(data.frozen_at);
         var label = isNaN(d) ? data.frozen_at : d.toISOString().slice(0, 16).replace("T", " ");
-        state.textContent = "Frozen at " + label + " UTC";
+        state.textContent = t("Frozen at {time} UTC", { time: label });
       } else {
-        state.textContent = "Live · updates every 15 seconds";
+        state.textContent = t("Live · updates every 15 seconds");
       }
     }
   }
@@ -88,7 +93,7 @@
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(render)
       .catch(function () {
-        if (state) state.textContent = "Connection lost · retrying…";
+        if (state) state.textContent = t("Connection lost · retrying…");
       })
       .then(function () { inflight = false; });
   }

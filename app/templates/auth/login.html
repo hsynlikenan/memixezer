@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% from "_macros.html" import field %}
-{% block title %}Log in · {{ app_name }}{% endblock %}
+{% from "_macros.html" import field with context %}
+{% block title %}{{ t("Log in") }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="auth">
   <div class="panel reveal">
-    <p class="eyebrow">Welcome back</p>
-    <h1>Log in</h1>
-    <p class="muted">Use the credentials your organiser gave you.</p>
+    <p class="eyebrow">{{ t("Welcome back") }}</p>
+    <h1>{{ t("Log in") }}</h1>
+    <p class="muted">{{ t("Use the credentials your organiser gave you.") }}</p>
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.username, "username") }}
       {{ field(form.password, "current-password") }}
-      <button type="submit" class="btn btn--gold">Log in</button>
+      <button type="submit" class="btn btn--gold">{{ t("Log in") }}</button>
     </form>
   </div>
 </section>

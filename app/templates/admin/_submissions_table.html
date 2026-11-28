@@ -1,6 +1,6 @@
 <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>When (UTC)</th><th>Player</th><th>Challenge</th><th>Submitted</th><th>Result</th><th>IP</th></tr></thead>
+    <thead><tr><th>{{ t("When (UTC)") }}</th><th>{{ t("Player") }}</th><th>{{ t("Challenge") }}</th><th>{{ t("Submitted") }}</th><th>{{ t("Result") }}</th><th>{{ t("IP") }}</th></tr></thead>
     <tbody>
     {% for s in subs %}
       <tr>
@@ -8,11 +8,11 @@
         <td>{{ s.user.username if s.user else '—' }}</td>
         <td>{{ s.challenge.title if s.challenge else '—' }}</td>
         <td class="trunc"><code>{{ s.submitted }}</code></td>
-        <td><span class="badge {{ 'badge--ok' if s.is_correct else 'badge--bad' }}">{{ 'Correct' if s.is_correct else 'Wrong' }}</span></td>
+        <td><span class="badge {{ 'badge--ok' if s.is_correct else 'badge--bad' }}">{{ t('Correct') if s.is_correct else t('Wrong') }}</span></td>
         <td>{{ s.ip or '' }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="6" class="muted">No submissions yet.</td></tr>
+      <tr><td colspan="6" class="muted">{{ t("No submissions yet.") }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Rules") }} — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div class="container"><p class="eyebrow">{{ t("Club") }}</p><h1>{{ t("Rules") }}</h1></div></div>
+<div class="container">
+  <div class="prose">
+    <h2>{{ t("Fair play") }}</h2>
+    <ol>
+      <li>{{ t("Solve challenges on your own account and do not share flags or solutions during an event.") }}</li>
+      <li>{{ t("Do not attack the platform, other players or any system outside the challenge scope.") }}</li>
+      <li>{{ t("Automated flag guessing and brute force against the submission form are not allowed.") }}</li>
+      <li>{{ t("Report platform bugs to the organisers instead of exploiting them.") }}</li>
+    </ol>
+    <h2>{{ t("Scoring") }}</h2>
+    <p>{{ t("Each challenge is worth a fixed number of points. Ties are broken by the time of the last solve.") }}</p>
+    <h2>{{ t("Enforcement") }}</h2>
+    <p>{{ t("Organisers may disqualify accounts that break these rules.") }}</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import field %}
+{% block admin_title %}{{ t('Edit event') if event else t('New event') }}{% endblock %}
+{% block admin_content %}
+<div class="panel">
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.title) }}
+    {{ field(form.description) }}
+    <div class="form-grid">
+      {{ field(form.starts_at) }}
+      {{ field(form.ends_at) }}
+    </div>
+    <p class="muted">{{ t("Leave both empty to start and stop manually. A draft with a start time goes live automatically; a live event with an end time closes automatically and players see a countdown.") }}</p>
+    <div class="field field--check">{{ form.is_dry_run() }} {{ form.is_dry_run.label }}</div>
+
+    <fieldset class="check-list">
+      <legend>{{ t("Challenges in this event") }}</legend>
+      {% for c in challenges %}
+      <label class="check-list__item">
+        <input type="checkbox" name="challenges" value="{{ c.id }}" {{ 'checked' if c.id in selected }}>
+        <span>{{ localized(c, 'title') }}</span>
+        <span class="muted">{{ t(c.category) }} · {{ c.points }} {{ t("pts") }}{% if not c.is_visible %} · {{ t("hidden") }}{% endif %}</span>
+      </label>
+      {% else %}
+      <p class="muted">{{ t("No challenges yet.") }} <a href="{{ url_for('admin.challenge_new') }}">{{ t("Create one first.") }}</a></p>
+      {% endfor %}
+    </fieldset>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn--gold">{{ t('Save changes') if event else t('Create event') }}</button>
+      <a class="btn btn--ghost" href="{{ url_for('admin.events') }}">{{ t("Cancel") }}</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

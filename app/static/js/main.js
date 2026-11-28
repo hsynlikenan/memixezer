@@ -1,6 +1,7 @@
 /* Global UI: mobile nav, flash messages, confirm prompts. */
 (function () {
   "use strict";
+  var t = window.t || function (k, p) { return p ? k.replace(/\{(\w+)\}/g, function (m, n) { return n in p ? p[n] : m; }) : k; };
 
   // Mobile burger menu
   var burger = document.getElementById("burger");
@@ -39,5 +40,28 @@
   document.addEventListener("submit", function (e) {
     var msg = e.target.getAttribute && e.target.getAttribute("data-confirm");
     if (msg && !window.confirm(msg)) e.preventDefault();
+  });
+
+  // Copy buttons: <button data-copy="#input-id" data-copied="Copied">
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-copy]");
+    if (!btn) return;
+    var src = document.querySelector(btn.getAttribute("data-copy"));
+    if (!src) return;
+    var text = src.value !== undefined ? src.value : src.textContent;
+    var label = btn.textContent;
+    function done() {
+      btn.textContent = btn.getAttribute("data-copied") || t("Copied");
+      setTimeout(function () { btn.textContent = label; }, 1800);
+    }
+    function fallback() {
+      if (src.select) { src.focus(); src.select(); }
+      try { if (document.execCommand("copy")) done(); } catch (err) { /* user can copy manually */ }
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
   });
 })();

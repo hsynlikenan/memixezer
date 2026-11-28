@@ -1,31 +1,38 @@
 {% extends "admin/_layout.html" %}
-{% block admin_title %}Challenges{% endblock %}
+{% block admin_title %}{{ t("Challenges") }}{% endblock %}
 {% block admin_content %}
-<p class="form-actions"><a class="btn btn--gold btn--sm" href="{{ url_for('admin.challenge_new') }}">New challenge</a></p>
+<p class="form-actions">
+  <a class="btn btn--gold btn--sm" href="{{ url_for('admin.challenge_new') }}">{{ t("New challenge") }}</a>
+  <a class="btn btn--outline btn--sm" href="{{ url_for('admin.challenges_import') }}">{{ t("Import") }}</a>
+  <a class="btn btn--outline btn--sm" href="{{ url_for('admin.challenges_export', fmt='json') }}">{{ t("Export JSON") }}</a>
+  <a class="btn btn--outline btn--sm" href="{{ url_for('admin.challenges_export', fmt='csv') }}">{{ t("Export CSV") }}</a>
+</p>
 <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Title</th><th>Category</th><th>Difficulty</th><th>Points</th><th>File</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ t("Title") }}</th><th>{{ t("Category") }}</th><th>{{ t("Difficulty") }}</th><th>{{ t("Points") }}</th><th>{{ t("Flags") }}</th><th>{{ t("File") }}</th><th>{{ t("Status") }}</th><th></th></tr></thead>
     <tbody>
     {% for c in challenges %}
       <tr>
         <td>{{ c.title }}</td>
-        <td>{{ c.category }}</td>
-        <td><span class="diff diff--{{ c.difficulty|lower }}">{{ c.difficulty }}</span></td>
+        <td>{{ t(c.category) }}</td>
+        <td><span class="diff diff--{{ c.difficulty|lower }}">{{ t(c.difficulty) }}</span></td>
         <td>{{ c.points }}</td>
+        <td>{{ 1 + c.extra_flag_count }}{% if c.case_insensitive %} <span class="badge">{{ t("Aa") }}</span>{% endif %}</td>
         <td>{{ c.file_name or '—' }}</td>
-        <td><span class="badge {{ 'badge--ok' if c.is_visible else 'badge--bad' }}">{{ 'Visible' if c.is_visible else 'Hidden' }}</span></td>
+        <td><span class="badge {{ 'badge--ok' if c.is_visible else 'badge--bad' }}">{{ t('Visible') if c.is_visible else t('Hidden') }}</span></td>
         <td class="row-actions">
-          <a class="btn btn--outline btn--sm" href="{{ url_for('admin.challenge_edit', challenge_id=c.id) }}">Edit</a>
+          <a class="btn btn--outline btn--sm" href="{{ url_for('admin.challenge_edit', challenge_id=c.id) }}">{{ t("Edit") }}</a>
+          <a class="btn btn--ghost btn--sm" href="{{ url_for('admin.challenge_preview', challenge_id=c.id) }}">{{ t("Preview") }}</a>
           <form method="post" action="{{ url_for('admin.challenge_visibility', challenge_id=c.id) }}" class="inline-form">
             {{ form.csrf_token }}<button type="submit" class="btn btn--ghost btn--sm">{{ 'Hide' if c.is_visible else 'Publish' }}</button>
           </form>
           <form method="post" action="{{ url_for('admin.challenge_delete', challenge_id=c.id) }}" class="inline-form" data-confirm="Delete &quot;{{ c.title }}&quot;? Its solves and submissions are removed too.">
-            {{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">Delete</button>
+            {{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Delete") }}</button>
           </form>
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="muted">No challenges yet.</td></tr>
+      <tr><td colspan="8" class="muted">No challenges yet.</td></tr>
     {% endfor %}
     </tbody>
   </table>

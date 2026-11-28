@@ -8,6 +8,8 @@ from app.security import hash_password
 
 @pytest.fixture()
 def app(tmp_path):
+    from app.services import users as users_service
+    users_service._last_sweep = None  # module-global throttle must not leak between tests
     app = create_app(
         {
             "TESTING": True,

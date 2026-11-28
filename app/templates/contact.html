@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Contact") }} — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div class="container"><p class="eyebrow">{{ t("Club") }}</p><h1>{{ t("Contact") }}</h1></div></div>
+<div class="container">
+  <div class="prose">
+    <p>{{ t("Questions about accounts, challenges or events? Talk to the Khazar Cyber Club organisers at the next meeting or through your university channels.") }}</p>
+    <h2>{{ t("Account problems") }}</h2>
+    <p>{{ t("Forgotten password or locked account: ask an organiser to reset it for you.") }}</p>
+    <h2>{{ t("Report a bug") }}</h2>
+    <p>{{ t("Found a platform issue? Tell an organiser and do not exploit it.") }}</p>
+  </div>
+</div>
+{% endblock %}

@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
+from .i18n import t
 from flask import current_app
 
 _ph = PasswordHasher()
@@ -53,15 +54,15 @@ def generate_password(length: int = 16) -> str:
 def password_problems(password: str, min_length: int, username: str = "") -> list[str]:
     problems = []
     if len(password) < min_length:
-        problems.append(f"Password must be at least {min_length} characters.")
+        problems.append(t("Password must be at least {n} characters.", n=min_length))
     if len(password) > 128:
-        problems.append("Password must be at most 128 characters.")
+        problems.append(t("Password must be at most 128 characters."))
     if not (any(c.islower() for c in password) and any(c.isupper() for c in password)):
-        problems.append("Use both upper and lower case letters.")
+        problems.append(t("Use both upper and lower case letters."))
     if not any(c.isdigit() for c in password):
-        problems.append("Include at least one digit.")
+        problems.append(t("Include at least one digit."))
     if username and username.lower() in password.lower():
-        problems.append("Password must not contain your username.")
+        problems.append(t("Password must not contain your username."))
     return problems
 
 

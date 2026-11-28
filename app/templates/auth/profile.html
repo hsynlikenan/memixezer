@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field with context %}
+{% block title %}{{ t("Profile") }} · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="auth">
+  <div class="panel reveal">
+    <p class="eyebrow">{{ t("Profile") }}</p>
+    <h1>{{ t("Display name") }}</h1>
+    <p class="muted">{{ t("You log in as") }} <code>{{ user.username }}</code>. {{ t("That never changes.") }}</p>
+    <p class="muted">{{ t("Your display name appears on the scoreboard. Use 3–20 letters, digits, _ or -.") }}
+      {{ t("It goes back to") }} <code>{{ user.default_name or user.username }}</code> {{ t("when you log out or your session expires. Your points stay with your account.") }}</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.display_name) }}
+      <button type="submit" class="btn btn--gold">{{ t("Save") }}</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

@@ -59,10 +59,38 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(scoreboard_bp)
     app.register_blueprint(admin_bp)
     register_cli(app)
+    from . import i18n
+    i18n.init_app(app)
+
+    name, accent = app.config["APP_NAME"], app.config.get("APP_NAME_ACCENT") or ""
+    if accent and name.endswith(accent) and name != accent:
+        logo_parts = (name[: -len(accent)].rstrip(), accent)
+    else:
+        head, _, tail = name.partition(" ")
+        logo_parts = (head, tail)
 
     @app.context_processor
     def _globals():
-        return {"app_name": app.config["APP_NAME"]}
+        from .services.events import active_event as _active
+
+        cache = {}
+
+        def active_event():  # lazy: only queried when a template asks
+            if "ev" not in cache:
+                try:
+                    cache["ev"] = _active()
+                except Exception:  # never let the banner break an error page
+                    db.session.rollback()
+                    cache["ev"] = None
+            return cache["ev"]
+        return {"app_name": name, "logo_parts": logo_parts, "active_event": active_event}
+
+    @app.before_request
+    def _event_tick():
+        if request.endpoint in (None, "static"):
+            return
+        from .services.events import tick
+        tick()
 
     @app.before_request
     def _force_password_change():
@@ -70,6 +98,15 @@ def create_app(test_config: dict | None = None) -> Flask:
                 and request.endpoint is not None
                 and request.endpoint not in _ALLOWED_WHEN_PW_CHANGE):
             return redirect(url_for("auth.change_password"))
+
+    @app.before_request
+    def _presence():
+        if request.endpoint in (None, "static"):
+            return
+        from datetime import timedelta
+        from .services.users import touch_presence
+        touch_presence(current_user, app.config["PERMANENT_SESSION_LIFETIME"],
+                       timedelta(seconds=app.config.get("PRESENCE_INTERVAL", 60)))
 
     @app.after_request
     def _headers(resp):
@@ -87,15 +124,17 @@ def create_app(test_config: dict | None = None) -> Flask:
             resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 
-    messages = {400: "Bad request.", 403: "You do not have access to this page.", 404: "Page not found.",
-                405: "Method not allowed.", 413: "Upload too large.", 429: "Too many requests. Slow down."}
+    from .i18n import N_, t
+    messages = {400: N_("Bad request."), 403: N_("You do not have access to this page."),
+                404: N_("Page not found."), 405: N_("Method not allowed."),
+                413: N_("Upload too large."), 429: N_("Too many requests. Slow down.")}
 
     def _make_handler(code):
         def handler(_err):
             if code == 500:
                 db.session.rollback()
             return render_template("errors/error.html", code=code,
-                                   message=messages.get(code, "Something went wrong.")), code
+                                   message=t(messages.get(code, N_("Something went wrong.")))), code
         return handler
 
     for code in (400, 403, 404, 405, 413, 429, 500):
@@ -103,6 +142,8 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     with app.app_context():
         from . import models  # noqa: F401
+        from .migrations import run_migrations
         db.create_all()
+        run_migrations(app)
 
     return app

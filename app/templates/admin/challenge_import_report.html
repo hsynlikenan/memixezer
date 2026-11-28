@@ -1,0 +1,36 @@
+{% extends "admin/_layout.html" %}
+{% block admin_title %}{{ t("Import report") }}{% endblock %}
+{% block admin_content %}
+<div class="panel">
+  <p id="import-summary">{{ t("{ok} row(s) ready, {err} with errors.", ok=n_ok, err=n_err) }}{% if n_err %} {{ t("Rows with errors are skipped.") }}{% endif %}</p>
+  <div class="form-actions">
+    {% if n_ok %}
+    <form method="post" action="{{ url_for('admin.challenges_import_confirm') }}" class="inline-form" id="import-confirm">
+      {{ form.hidden_tag() }}
+      <input type="hidden" name="payload" value="{{ payload }}">
+      <button type="submit" class="btn btn--gold">{{ t("Import {n} challenge(s)", n=n_ok) }}</button>
+    </form>
+    {% endif %}
+    <a class="btn btn--ghost" href="{{ url_for('admin.challenges_import') }}">{{ t("Upload another file") }}</a>
+  </div>
+</div>
+<div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>{{ t("Row") }}</th><th>{{ t("Title") }}</th><th>{{ t("Action") }}</th><th>{{ t("Problems") }}</th></tr></thead>
+    <tbody>
+    {% for r in results %}
+      <tr>
+        <td>{{ r.index }}</td>
+        <td>{{ r.title }}</td>
+        <td><span class="badge {{ 'badge--bad' if r.action == 'error' else 'badge--ok' }}">{{ t(r.action|capitalize) }}</span></td>
+        <td>
+          {% for e in r.errors %}<p class="err">{{ e }}</p>{% endfor %}
+          {% for w in r.warnings %}<p class="muted">{{ w }}</p>{% endfor %}
+          {% if not r.errors and not r.warnings %}<span class="muted">{{ t("OK") }}</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

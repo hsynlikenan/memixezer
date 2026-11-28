@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#060B14">
+  <title>{{ app_name }} — {{ t("Live scoreboard") }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/live.css') }}">
+</head>
+<body class="live">
+  <header class="live__head">
+    <div class="live__brand">{{ logo_parts[0] }}{% if logo_parts[1] %}<span>{{ logo_parts[1] }}</span>{% endif %}</div>
+    <h1 class="live__event" id="live-event">{{ state.event.title if state.event else '' }}</h1>
+    <div class="live__status">
+      <span class="live-dot{{ ' is-frozen' if state.frozen_at }}" id="live-dot" aria-hidden="true"></span>
+      <span id="live-state">{% if state.frozen_at %}{{ t("Frozen") }}{% else %}{{ t("Live") }}{% endif %}</span>
+    </div>
+  </header>
+
+  <main class="live__main" id="live"
+        data-endpoint="{{ url_for('scoreboard.live_data', token=token) }}"
+        data-interval="{{ refresh }}">
+    <p class="live__notice{{ '' if state.hidden else ' hidden' }}" id="live-hidden" role="status">{{ t("Scoreboard is hidden") }}</p>
+    <p class="live__notice{{ ' hidden' if state.hidden or state.entries else '' }}" id="live-empty">{{ t("No solves yet") }}</p>
+    <table class="live__table{{ ' hidden' if state.hidden }}" id="live-table">
+      <thead><tr><th scope="col">#</th><th scope="col">{{ t("Player") }}</th><th scope="col" class="num">{{ t("Solves") }}</th><th scope="col" class="num">{{ t("Score") }}</th></tr></thead>
+      <tbody>
+      {% for e in state.entries %}
+        <tr class="{{ 'top-%d' % e.rank if e.rank <= 3 }}">
+          <td class="num">{{ e.rank }}</td><td class="name">{{ e.name }}</td>
+          <td class="num">{{ e.solves }}</td><td class="num score">{{ '{:,}'.format(e.score) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </main>
+
+  <footer class="live__foot" id="live-updated" aria-live="polite">{{ t("Updates every {n} seconds", n=refresh) }}</footer>
+  <script src="{{ i18n_js_url() }}"></script>
+  <script src="{{ url_for('static', filename='js/live.js') }}" defer></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import field %}
+{% block admin_title %}{{ t("Import challenges") }}{% endblock %}
+{% block admin_content %}
+<div class="panel">
+  <p class="form-actions">
+    <a class="btn btn--outline btn--sm" href="{{ url_for('admin.challenges_export', fmt='json') }}">{{ t("Export JSON") }}</a>
+    <a class="btn btn--outline btn--sm" href="{{ url_for('admin.challenges_export', fmt='csv') }}">{{ t("Export CSV") }}</a>
+  </p>
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.file) }}
+    <p class="muted">{{ t("Nothing is saved yet: you get a validation report first and confirm from there. Up to {max} challenges, 2 MB.", max=max_rows) }}</p>
+    <div class="form-actions"><button type="submit" class="btn btn--gold">{{ t("Check file") }}</button><a class="btn btn--ghost" href="{{ url_for('admin.challenges') }}">{{ t("Cancel") }}</a></div>
+  </form>
+</div>
+
+<div class="panel">
+  <h2>{{ t("File format") }}</h2>
+  <p>{{ t("JSON: a list of objects, or an object with a “challenges” list, as produced by Export. CSV: a header row with these columns (only title, category, points and a flag are required):") }}</p>
+  <p><code>{{ columns|join(', ') }}</code></p>
+  <ul>
+    <li><strong>category</strong>: {{ categories|join(', ') }}</li>
+    <li><strong>difficulty</strong>: {{ difficulties|join(', ') }} ({{ t("default Easy") }})</li>
+    <li><strong>flag</strong> / <strong>extra_flags</strong>: {{ t("plaintext answers, one extra flag per line. They are hashed on import.") }}</li>
+    <li><strong>flag_salt</strong>, <strong>flag_hash</strong>, <strong>extra_flag_hashes</strong>: {{ t("hashed flags from an export. They only work on an instance with the same FLAG_PEPPER; the pepper_id column is checked.") }}</li>
+    <li><strong>events</strong>: {{ t("event titles, one per line. Unknown events are skipped with a warning.") }}</li>
+    <li>{{ t("A challenge whose title already exists is updated; leaving the flag columns empty keeps its current flags.") }}</li>
+  </ul>
+</div>
+{% endblock %}

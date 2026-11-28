@@ -3,10 +3,10 @@
 {% block content %}
 <section class="page error-page">
   <div class="container">
-    <p class="eyebrow">Error</p>
+    <p class="eyebrow">{{ t("Error") }}</p>
     <h1 class="page__title">{{ code }}</h1>
     <p class="muted">{{ message }}</p>
-    <p><a class="btn btn--ghost" href="{{ url_for('main.index') }}">Back home</a></p>
+    <p><a class="btn btn--ghost" href="{{ url_for('main.index') }}">{{ t("Back home") }}</a></p>
   </div>
 </section>
 {% endblock %}

@@ -1,30 +1,56 @@
 {% extends "admin/_layout.html" %}
-{% block admin_title %}Users{% endblock %}
+{% block admin_title %}{{ t("Users") }}{% endblock %}
 {% block admin_content %}
-<p class="form-actions"><a class="btn btn--gold btn--sm" href="{{ url_for('admin.bulk_create') }}">Bulk create accounts</a></p>
+<p class="form-actions"><a class="btn btn--gold btn--sm" href="{{ url_for('admin.bulk_create') }}">{{ t("Bulk create accounts") }}</a></p>
+<div class="form-actions">
+  {% if pending_credentials %}
+  <form method="post" action="{{ url_for('admin.pending_credentials') }}">{{ form.csrf_token }}
+    <button type="submit" class="btn btn--gold btn--sm">{{ t("Export credentials CSV") }}</button></form>
+  {% endif %}
+  <form method="post" action="{{ url_for('admin.regenerate_all') }}" data-confirm="{{ t('Regenerate passwords for ALL users? Every current password stops working.') }}">{{ form.csrf_token }}
+    <button type="submit" class="btn btn--ghost btn--sm">{{ t("Regenerate all passwords") }}</button></form>
+</div>
+<div class="panel" id="test-accounts">
+  <h2>{{ t("TEST accounts") }}</h2>
+  <p class="muted">Throwaway accounts for a dry-run event. They only appear on dry-run scoreboards and can all be deleted at once, results included.</p>
+  <div class="form-actions">
+    <form method="post" action="{{ url_for('admin.test_users_create') }}" class="inline-form">
+      {{ form.csrf_token }}
+      <label for="test-count">{{ t("How many") }}</label>
+      <input id="test-count" name="count" type="number" min="1" max="{{ max_test }}" value="5" required>
+      <button type="submit" class="btn btn--outline btn--sm">{{ t("Create TEST accounts") }}</button>
+    </form>
+    {% if n_test %}
+    <form method="post" action="{{ url_for('admin.test_users_wipe') }}" class="inline-form" data-confirm="Delete all {{ n_test }} TEST accounts with their solves and submissions?">
+      {{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">Wipe {{ n_test }} TEST account{{ '' if n_test == 1 else 's' }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
 <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th>Last login (UTC)</th><th></th></tr></thead>
+    <thead><tr><th>{{ t("Username") }}</th><th>{{ t("Display name") }}</th><th>{{ t("Label") }}</th><th>{{ t("Role") }}</th><th>{{ t("Status") }}</th><th>{{ t("Last login (UTC)") }}</th><th></th></tr></thead>
     <tbody>
     {% for u in users %}
       <tr>
-        <td><code>{{ u.username }}</code></td>
+        <td><code>{{ u.username }}</code>{% if u.is_test %} <span class="badge badge--test">{{ t("TEST") }}</span>{% endif %}</td>
         <td>{{ u.display_name }}</td>
+        <td>{{ u.label or '' }}</td>
         <td>{{ u.role }}</td>
         <td>
           <span class="badge {{ 'badge--ok' if u.is_enabled else 'badge--bad' }}">{{ 'Enabled' if u.is_enabled else 'Disabled' }}</span>
-          {% if u.must_change_password %}<span class="badge">Must change password</span>{% endif %}
+          {% if u.must_change_password %}<span class="badge">{{ t("Must change password") }}</span>{% endif %}
         </td>
         <td>{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else 'never' }}</td>
         <td class="row-actions">
           {% if u.id != current_user.id %}
           <form method="post" action="{{ url_for('admin.reset_password', user_id=u.id) }}" class="inline-form" data-confirm="Reset the password for {{ u.username }}?">
-            {{ form.csrf_token }}<button type="submit" class="btn btn--outline btn--sm">Reset password</button>
+            {{ form.csrf_token }}<button type="submit" class="btn btn--outline btn--sm">{{ t("Reset password") }}</button>
           </form>
           <form method="post" action="{{ url_for('admin.toggle_user', user_id=u.id) }}" class="inline-form" data-confirm="{{ 'Disable' if u.is_enabled else 'Enable' }} {{ u.username }}?">
             {{ form.csrf_token }}<button type="submit" class="btn btn--sm {{ 'btn--danger' if u.is_enabled else 'btn--ghost' }}">{{ 'Disable' if u.is_enabled else 'Enable' }}</button>
           </form>
-          {% else %}<span class="muted">You</span>{% endif %}
+          {% else %}<span class="muted">{{ t("You") }}</span>{% endif %}
         </td>
       </tr>
     {% endfor %}

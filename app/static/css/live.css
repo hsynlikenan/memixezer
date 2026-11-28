@@ -1,0 +1,56 @@
+/* Public big-screen scoreboard (/live/<token>). Sized in vw/vh so it fills a projector. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body.live {
+  display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh;
+  background: var(--navy, #060B14); color: var(--cream, #F3EBDD); font-family: var(--font);
+  font-size: clamp(16px, 1.4vw, 32px);
+}
+.hidden { display: none !important; }
+
+.live__head {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2vw;
+  padding: 2.2vh 3vw; border-bottom: 2px solid var(--line-gold);
+}
+.live__brand { font-family: var(--font-display); font-weight: 800; font-size: 1.6em; letter-spacing: .04em; }
+.live__brand span { color: var(--gold); }
+.live__event { margin: 0; text-align: center; font-family: var(--font-display); font-size: 1.5em; font-weight: 700; color: var(--gold); overflow-wrap: anywhere; }
+.live__status { display: flex; align-items: center; gap: .6em; font-size: .85em; letter-spacing: .2em; text-transform: uppercase; }
+
+.live-dot { width: .7em; height: .7em; border-radius: 50%; background: var(--success, #6CC79A); box-shadow: 0 0 0 0 rgba(108, 199, 154, .6); animation: live-pulse 2s infinite; }
+.live-dot.is-frozen { background: #8fb4e8; animation: none; }
+@keyframes live-pulse { 70% { box-shadow: 0 0 0 .6em rgba(108, 199, 154, 0); } 100% { box-shadow: 0 0 0 0 rgba(108, 199, 154, 0); } }
+
+.live__main { padding: 2vh 3vw; overflow: hidden; }
+.live__notice { margin: 20vh 0 0; text-align: center; font-family: var(--font-display); font-size: 2.4em; color: var(--muted, #8FA3BF); }
+
+.live__table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.live__table th { padding: .6em .8em; text-align: left; font-size: .7em; letter-spacing: .25em; text-transform: uppercase; color: var(--gold); border-bottom: 1px solid var(--line-gold); }
+.live__table td { padding: .55em .8em; border-bottom: 1px solid var(--line); font-size: 1.15em; }
+.live__table .num { text-align: right; width: 1%; white-space: nowrap; }
+.live__table td.num:first-child, .live__table th:first-child { text-align: left; color: var(--muted, #8FA3BF); }
+.live__table .name { overflow-wrap: anywhere; }
+.live__table .score { font-family: var(--font-display); font-weight: 700; color: var(--cream); }
+.live__table tr.top-1 td:first-child { color: #E8C46F; }
+.live__table tr.top-2 td:first-child { color: #C9D1DC; }
+.live__table tr.top-3 td:first-child { color: #D39A6A; }
+.live__table tr.top-1 .score { color: var(--gold-hover); }
+.live__table tr.is-changed { animation: live-flash 1.6s ease-out; }
+@keyframes live-flash { from { background: rgba(201, 164, 76, .22); } to { background: transparent; } }
+
+.live__foot { padding: 1.4vh 3vw; font-size: .7em; letter-spacing: .15em; text-transform: uppercase; color: var(--muted, #8FA3BF); text-align: right; }
+
+@media (max-width: 640px) {
+  .live__head { grid-template-columns: 1fr auto; }
+  .live__event { grid-column: 1 / -1; grid-row: 2; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot, .live__table tr.is-changed { animation: none; }
+}
+
+/* Top-3 podium emphasis on the projector view */
+.live__table tr.top-1 td, .live__table tr.top-2 td, .live__table tr.top-3 td { font-weight: 700; }
+.live__table tr.top-1 td { background: rgba(232, 196, 111, .12); }
+.live__table tr.top-2 td { background: rgba(201, 209, 220, .08); }
+.live__table tr.top-3 td { background: rgba(211, 154, 106, .08); }
+.live__table tr.top-1 .name { font-size: 1.1em; }

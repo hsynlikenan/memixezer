@@ -10,7 +10,9 @@ def _flag(name: str, default: bool = False) -> bool:
 class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY")
     FLAG_PEPPER = os.environ.get("FLAG_PEPPER")
-    APP_NAME = os.environ.get("APP_NAME", "Cyber Arena")
+    APP_NAME = os.environ.get("APP_NAME", "khazarctfdemo")
+    # Logo: the part of APP_NAME rendered in gold (must be a suffix of APP_NAME).
+    APP_NAME_ACCENT = os.environ.get("APP_NAME_ACCENT", "ctfdemo")
 
     # Filled in by create_app() (instance/ctf.db) when DATABASE_URL is not set.
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL")

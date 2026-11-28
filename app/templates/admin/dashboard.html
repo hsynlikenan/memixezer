@@ -1,28 +1,42 @@
 {% extends "admin/_layout.html" %}
-{% block admin_title %}Dashboard{% endblock %}
+{% block admin_title %}{{ t("Dashboard") }}{% endblock %}
 {% block admin_content %}
 <div class="kpis">
-  <div class="kpi"><div class="kpi__num" data-count="{{ kpis.players }}">{{ kpis.players }}</div><div class="kpi__label">Players</div></div>
-  <div class="kpi"><div class="kpi__num" data-count="{{ kpis.challenges }}">{{ kpis.challenges }}</div><div class="kpi__label">Challenges</div></div>
-  <div class="kpi"><div class="kpi__num" data-count="{{ kpis.solves }}">{{ kpis.solves }}</div><div class="kpi__label">Solves</div></div>
-  <div class="kpi"><div class="kpi__num" data-count="{{ kpis.submissions }}">{{ kpis.submissions }}</div><div class="kpi__label">Submissions</div></div>
+  <div class="kpi"><div class="kpi__num" data-count="{{ kpis.players }}">{{ kpis.players }}</div><div class="kpi__label">{{ t("Players") }}</div></div>
+  <div class="kpi"><div class="kpi__num" data-count="{{ kpis.challenges }}">{{ kpis.challenges }}</div><div class="kpi__label">{{ t("Challenges") }}</div></div>
+  <div class="kpi"><div class="kpi__num" data-count="{{ kpis.solves }}">{{ kpis.solves }}</div><div class="kpi__label">{{ t("Solves") }}</div></div>
+  <div class="kpi"><div class="kpi__num" data-count="{{ kpis.submissions }}">{{ kpis.submissions }}</div><div class="kpi__label">{{ t("Submissions") }}</div></div>
 </div>
 
 <div class="admin-switches">
   <form class="panel" method="post" action="{{ url_for('admin.toggle_scoreboard') }}" data-confirm="{{ 'Hide' if scoreboard_visible else 'Show' }} the scoreboard to players?">
     {{ form.csrf_token }}
-    <div><strong>Scoreboard</strong><br><span class="badge {{ 'badge--ok' if scoreboard_visible else 'badge--bad' }}">{{ 'Visible' if scoreboard_visible else 'Hidden' }}</span></div>
+    <div><strong>{{ t("Scoreboard") }}</strong><br><span class="badge {{ 'badge--ok' if scoreboard_visible else 'badge--bad' }}">{{ t('Visible') if scoreboard_visible else t('Hidden') }}</span></div>
     <button type="submit" class="btn btn--outline btn--sm">{{ 'Hide' if scoreboard_visible else 'Show' }}</button>
   </form>
   <form class="panel" method="post" action="{{ url_for('admin.toggle_freeze') }}" data-confirm="{{ 'Unfreeze' if frozen else 'Freeze' }} the scoreboard?">
     {{ form.csrf_token }}
-    <div><strong>Freeze</strong><br><span class="badge {{ 'badge--bad' if frozen else 'badge--ok' }}">{{ 'Frozen' if frozen else 'Live' }}</span></div>
+    <div><strong>{{ t("Freeze") }}</strong><br><span class="badge {{ 'badge--bad' if frozen else 'badge--ok' }}">{{ t('Frozen') if frozen else t('Live') }}</span></div>
     <button type="submit" class="btn btn--outline btn--sm">{{ 'Unfreeze' if frozen else 'Freeze now' }}</button>
   </form>
 </div>
 
-<h2 class="eyebrow">Recent submissions</h2>
+<section class="panel live-link" aria-labelledby="live-link-title">
+  <h2 id="live-link-title" class="live-link__title">{{ t("Live scoreboard link") }}</h2>
+  <p class="muted">A public big-screen page for projectors. Anyone with the link can view it without logging in; it follows the visibility and freeze switches above.</p>
+  <div class="live-link__row">
+    <label class="sr-only" for="live-url">{{ t("Live scoreboard URL") }}</label>
+    <input id="live-url" type="text" value="{{ live_url }}" readonly>
+    <button type="button" class="btn btn--gold btn--sm" data-copy="#live-url" data-copied="Copied">{{ t("Copy") }}</button>
+    <a class="btn btn--ghost btn--sm" href="{{ live_url }}" target="_blank" rel="noopener noreferrer">{{ t("Open") }}</a>
+    <form method="post" action="{{ url_for('admin.regenerate_live_token') }}" class="inline-form" data-confirm="Create a new link? Screens using the current link will stop updating.">
+      {{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Regenerate") }}</button>
+    </form>
+  </div>
+</section>
+
+<h2 class="eyebrow">{{ t("Recent submissions") }}</h2>
 {% set subs = recent %}
 {% include "admin/_submissions_table.html" %}
-<p class="form-actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('admin.submissions') }}">All submissions</a></p>
+<p class="form-actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('admin.submissions') }}">{{ t("All submissions") }}</a></p>
 {% endblock %}

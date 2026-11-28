@@ -1,0 +1,29 @@
+{% extends "admin/_layout.html" %}
+{% block admin_title %}{{ t("Announcements") }}{% endblock %}
+{% block admin_content %}
+<p class="form-actions"><a class="btn btn--primary btn--sm" href="{{ url_for('admin.announcement_new') }}">{{ t("New announcement") }}</a></p>
+<p class="muted">{{ t("The three newest active announcements appear on the home page.") }}</p>
+<div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>{{ t("Date") }}</th><th>{{ t("Tag") }}</th><th>{{ t("Title") }}</th><th>{{ t("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for a in rows %}
+      <tr>
+        <td class="muted">{{ a.published_on.strftime('%Y-%m-%d') }}</td>
+        <td>{{ a.tag }}</td>
+        <td>{{ a.title }}</td>
+        <td><span class="badge {{ 'badge--ok' if a.is_active else '' }}">{{ t("Active") if a.is_active else t("Hidden") }}</span></td>
+        <td class="row-actions">
+          <a class="btn btn--outline btn--sm" href="{{ url_for('admin.announcement_edit', ann_id=a.id) }}">{{ t("Edit") }}</a>
+          <form method="post" action="{{ url_for('admin.announcement_delete', ann_id=a.id) }}" class="inline-form" data-confirm="{{ t('Delete “{title}”?', title=a.title) }}">
+            {{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Delete") }}</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ t("No announcements yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

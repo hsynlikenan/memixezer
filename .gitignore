@@ -8,3 +8,6 @@ __pycache__/
 venv/
 .pytest_cache/
 *.db
+node_modules/
+qa/.tmp/
+qa/screenshots/

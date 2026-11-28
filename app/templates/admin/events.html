@@ -1,0 +1,49 @@
+{% extends "admin/_layout.html" %}
+{% block admin_title %}{{ t("Events") }}{% endblock %}
+{% block admin_content %}
+<p class="form-actions"><a class="btn btn--gold btn--sm" href="{{ url_for('admin.event_new') }}">{{ t("New event") }}</a></p>
+<p class="muted">{{ t("Only one event can be live at a time. Starting an event ends the one that is running. Times are UTC.") }}</p>
+<div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>{{ t("Title") }}</th><th>{{ t("Status") }}</th><th>{{ t("Schedule (UTC)") }}</th><th>{{ t("Challenges") }}</th><th>{{ t("Solves") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr>
+        <td>{{ e.title }}{% if e.is_dry_run %} <span class="badge badge--bad">{{ t("Dry run") }}</span>{% endif %}</td>
+        <td><span class="badge {{ 'badge--ok' if e.status == 'active' else ('badge--bad' if e.status == 'ended' else '') }}">{{ {'draft': t('Draft'), 'active': t('Live'), 'ended': t('Ended')}[e.status] }}</span></td>
+        <td class="muted">
+          {% if e.starts_at %}{{ t("Starts") }} {{ e.starts_at.strftime('%Y-%m-%d %H:%M') }}<br>{% endif %}
+          {% if e.ends_at %}{{ t("Ends") }} {{ e.ends_at.strftime('%Y-%m-%d %H:%M') }}{% endif %}
+          {% if not e.starts_at and not e.ends_at %}{{ t("Manual") }}{% endif %}
+        </td>
+        <td>{{ e.challenges|length }}</td>
+        <td>{{ solve_counts.get(e.id, 0) }}</td>
+        <td class="row-actions">
+          <a class="btn btn--outline btn--sm" href="{{ url_for('admin.event_edit', event_id=e.id) }}">{{ t("Edit") }}</a>
+          {% if e.status == 'active' %}
+          <form method="post" action="{{ url_for('admin.event_stop', event_id=e.id) }}" class="inline-form" data-confirm="{{ t('End “{title}” now? Submissions will close.', title=e.title) }}">
+            {{ form.csrf_token }}<button type="submit" class="btn btn--ghost btn--sm">{{ t("Stop") }}</button>
+          </form>
+          {% else %}
+          <form method="post" action="{{ url_for('admin.event_start', event_id=e.id) }}" class="inline-form" data-confirm="{{ t('Start “{title}” now? Any running event will be ended.', title=e.title) }}">
+            {{ form.csrf_token }}<button type="submit" class="btn btn--gold btn--sm">{{ t('Resume') if e.status == 'ended' else t('Start') }}</button>
+          </form>
+          {% endif %}
+          <form method="post" action="{{ url_for('admin.event_duplicate', event_id=e.id) }}" class="inline-form">
+            {{ form.csrf_token }}<button type="submit" class="btn btn--ghost btn--sm">{{ t("Duplicate") }}</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.event_reset', event_id=e.id) }}" class="inline-form" data-confirm="{{ t('Reset “{title}”? All of its solves and submissions are deleted. This cannot be undone.', title=e.title) }}">
+            {{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Reset") }}</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.event_delete', event_id=e.id) }}" class="inline-form" data-confirm="{{ t('Delete “{title}”? Its solves and submissions are deleted too. Challenges are kept.', title=e.title) }}">
+            {{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Delete") }}</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ t("No events yet. Create one, assign challenges, then start it.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

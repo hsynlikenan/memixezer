@@ -1,25 +1,52 @@
 {% extends "admin/_layout.html" %}
 {% from "_macros.html" import field %}
-{% block admin_title %}{{ 'Edit challenge' if challenge else 'New challenge' }}{% endblock %}
+{% block admin_title %}{{ t('Edit challenge') if challenge else t('New challenge') }}{% endblock %}
 {% block admin_content %}
 <div class="panel">
+  {% if challenge %}<p class="form-actions"><a class="btn btn--outline btn--sm" href="{{ url_for('admin.challenge_preview', challenge_id=challenge.id) }}">{{ t("Preview as player") }}</a></p>{% endif %}
   <form method="post" enctype="multipart/form-data" novalidate>
     {{ form.hidden_tag() }}
     {{ field(form.title) }}
-    <div class="form-grid">
-      {{ field(form.category) }}
-      {{ field(form.difficulty) }}
-      {{ field(form.points) }}
-    </div>
+    <div class="form-grid">{{ field(form.category) }}{{ field(form.difficulty) }}{{ field(form.points) }}</div>
     {{ field(form.description) }}
-    {{ field(form.flag, "off") }}
+
+    <fieldset class="check-list">
+      <legend>{{ t("Flags") }}</legend>
+      {{ field(form.flag, "off") }}
+      {{ field(form.more_flags, "off") }}
+      {% if challenge and challenge.extra_flag_count %}
+      <p class="muted">{{ challenge.extra_flag_count }} other accepted flag{{ '' if challenge.extra_flag_count == 1 else 's' }} stored (hashed, so they can't be shown). Leave the box blank to keep them.</p>
+      <div class="field field--check">{{ form.clear_extra_flags() }} {{ form.clear_extra_flags.label }}</div>
+      {% endif %}
+      <div class="field field--check">{{ form.case_insensitive() }} {{ form.case_insensitive.label }}</div>
+      <p class="muted">Flags are stored as salted hashes. Changing case sensitivity requires re-entering the flags.</p>
+    </fieldset>
+
+    {{ field(form.hint) }}
     {{ field(form.file) }}
     {% if challenge and challenge.file_name %}<p class="muted">Current file: <code>{{ challenge.file_name }}</code>. Upload a new one to replace it.</p>{% endif %}
-    <div class="field field--check">{{ form.is_visible() }} {{ form.is_visible.label }}</div>
-    <div class="form-actions">
-      <button type="submit" class="btn btn--gold">{{ 'Save changes' if challenge else 'Create challenge' }}</button>
-      <a class="btn btn--ghost" href="{{ url_for('admin.challenges') }}">Cancel</a>
-    </div>
+
+    <fieldset class="check-list">
+      <legend>{{ t("Azerbaijani translation (optional)") }}</legend>
+      {{ field(form.title_az) }}
+      {{ field(form.description_az) }}
+    </fieldset>
+
+    <fieldset class="check-list">
+      <legend>{{ t("Events") }}</legend>
+      {% for ev in events %}
+      <label class="check-list__item">
+        <input type="checkbox" name="events" value="{{ ev.id }}" {{ 'checked' if ev.id in selected_events }}>
+        <span>{{ ev.title }}</span>
+        <span class="muted">{{ ev.status }}{{ ' · dry run' if ev.is_dry_run }}</span>
+      </label>
+      {% else %}
+      <p class="muted">No events yet. <a href="{{ url_for('admin.events') }}">{{ t("Create one") }}</a> to make this challenge playable.</p>
+      {% endfor %}
+    </fieldset>
+
+    <div class="field field--check">{{ form.is_visible() }} <label for="is_visible">{{ t('Visible') }}</label></div>
+    <div class="form-actions"><button type="submit" class="btn btn--gold">{{ t("Save changes") if challenge else t("Create challenge") }}</button><a class="btn btn--ghost" href="{{ url_for('admin.challenges') }}">{{ t("Cancel") }}</a></div>
   </form>
 </div>
 {% endblock %}

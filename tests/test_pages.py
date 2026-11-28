@@ -3,7 +3,7 @@ import io
 import re
 
 from app.extensions import db
-from app.models import Challenge
+from app.models import Challenge, Event
 from app.security import hash_flag, new_salt
 
 from tests.conftest import USER_PW, login, make_user
@@ -18,6 +18,12 @@ def make_challenge(app, title="Smoke", category="Web", difficulty="Easy", points
                        description="Line one\n\nLine two", flag_salt=salt,
                        flag_hash=hash_flag(FLAG, salt), **kw)
         db.session.add(ch)
+        # Players only see challenges in the active event, so smoke challenges join one.
+        ev = db.session.scalar(db.select(Event).where(Event.status == "active"))
+        if ev is None:
+            ev = Event(title="Smoke event", status="active")
+            db.session.add(ev)
+        ev.challenges.append(ch)
         db.session.commit()
         return ch.id
 

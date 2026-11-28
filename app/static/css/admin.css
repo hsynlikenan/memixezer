@@ -21,6 +21,7 @@
 .badge { display: inline-block; padding: 3px 10px; font-size: 11px; letter-spacing: .15em; text-transform: uppercase; border: 1px solid var(--line-gold); color: var(--gold); border-radius: var(--radius); }
 .badge--ok { color: var(--success); border-color: rgba(108, 199, 154, .4); }
 .badge--bad { color: var(--danger); border-color: rgba(217, 108, 108, .4); }
+.badge--test { color: #8fb4e8; border-color: rgba(143, 180, 232, .45); margin-left: 6px; }
 
 .row-actions { display: flex; gap: 8px; }
 .btn--danger { border-color: var(--danger); color: var(--danger); }
@@ -29,8 +30,10 @@
 @media (max-width: 860px) {
   .admin__grid { grid-template-columns: 1fr; }
   .admin__side { display: flex; overflow-x: auto; }
-  .admin__side a { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
+  .admin__side a { flex: none; white-space: nowrap; min-height: 44px; border-left: 0; border-bottom: 2px solid transparent; }
   .admin__side a:hover, .admin__side a.is-active { border-bottom-color: var(--gold); }
 }
 
 .admin__main { min-width: 0; }
+
+.admin h2.eyebrow, .admin__main > h2.eyebrow { margin: 40px 0 8px; }
