@@ -168,7 +168,8 @@ def test_migration_on_legacy_db_backs_up_and_is_idempotent(tmp_path):
             c.execute("INSERT INTO users VALUES (?,?,?,?,?,?,?,?,?,NULL)",
                       (i, u, d, "x", "user", 1, 0, "t" * 32, "2026-01-01 00:00:00"))
     app = create_app({"TESTING": True, "SECRET_KEY": "k" * 26, "FLAG_PEPPER": "p" * 22,
-                      "SQLALCHEMY_DATABASE_URI": f"sqlite:///{path}", "RATELIMIT_ENABLED": False})
+                      "SQLALCHEMY_DATABASE_URI": f"sqlite:///{path}", "RATELIMIT_ENABLED": False,
+                      "ACCOUNT_TOPUP": True})
     backups = list((tmp_path / "backups").glob("legacy-*.db"))
     assert len(backups) == 1
     with sqlite3.connect(backups[0]) as c:  # backup holds the untouched legacy data

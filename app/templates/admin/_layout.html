@@ -20,6 +20,7 @@
         <a href="{{ url_for('admin.users') }}" class="{{ 'is-active' if ep in ('admin.users', 'admin.reset_password', 'admin.toggle_user') }}">{{ t("Users") }}</a>
         <a href="{{ url_for('admin.bulk_create') }}" class="{{ 'is-active' if ep.startswith('admin.bulk') or ep.startswith('admin.credentials') }}">{{ t("Bulk create") }}</a>
         <a href="{{ url_for('admin.submissions') }}" class="{{ 'is-active' if ep == 'admin.submissions' }}">{{ t("Submissions") }}</a>
+        <a href="{{ url_for('admin.answers') }}" class="{{ 'is-active' if ep.startswith('admin.answer') }}">{{ t("Answers") }}</a>
         <a href="{{ url_for('admin.audit_log') }}" class="{{ 'is-active' if ep == 'admin.audit_log' }}">{{ t("Audit log") }}</a>
       </nav>
       <div class="admin__main">{% block admin_content %}{% endblock %}</div>

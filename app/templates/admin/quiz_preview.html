@@ -1,0 +1,7 @@
+{% extends "admin/_layout.html" %}
+{% block admin_title %}{{ t("Preview as competitor") }} · {{ ev.title }}{% endblock %}
+{% block admin_content %}
+<p class="form-actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('admin.quiz_questions', event_id=ev.id) }}">← {{ t("Back to questions") }}</a></p>
+<p class="notice">{{ t("This is how competitors see the questions. Nothing here is saved.") }}</p>
+{% include "quiz/_questions.html" %}
+{% endblock %}

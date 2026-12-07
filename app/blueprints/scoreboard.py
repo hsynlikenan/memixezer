@@ -44,11 +44,13 @@ def _live_state() -> dict:
     ev = events.current_or_last()
     if ev and ev.is_dry_run:
         ev = None
+    if ev is not None and not ev.scoreboard_visible:
+        return {"hidden": True, "frozen_at": None, "event": None, "entries": []}
     entries = scoring.leaderboard(ev.id) if ev else []
     return {
         "hidden": False,
         "frozen_at": frozen.isoformat() if frozen else None,
-        "event": {"title": ev.title, "status": ev.status} if ev else None,
+        "event": {"title": ev.title, "status": ev.public_status} if ev else None,
         "entries": [{"rank": e["rank"], "name": e["name"], "score": e["score"], "solves": e["solves"]}
                     for e in entries],
     }
@@ -64,9 +66,13 @@ def index():
         ev = events.for_scoreboard(requested, current_user.is_admin)
     except LookupError:
         abort(404)
+    if ev is not None and not ev.scoreboard_visible and not current_user.is_admin:
+        abort(404)  # this event's scoreboard is hidden by the admin
+    query = db.select(Event).where(Event.status != "draft", Event.is_dry_run.is_(False))
+    if not current_user.is_admin:
+        query = query.where(Event.scoreboard_visible.is_(True))
     past = db.session.scalars(
-        db.select(Event).where(Event.status != "draft", Event.is_dry_run.is_(False))
-        .order_by(Event.started_at.desc().nulls_last(), Event.id.desc())).all()
+        query.order_by(Event.started_at.desc().nulls_last(), Event.id.desc())).all()
     ev_id = ev.id if ev else None
     return render_template("scoreboard.html", entries=scoring.leaderboard(ev_id), event=ev, past_events=past,
                            requested=requested, frozen=scoring.frozen_at(),

@@ -49,6 +49,8 @@
                 data-detail-url="{{ url_for('challenges.detail', challenge_id=c.id) }}"
                 data-submit-url="{{ url_for('admin.challenge_preview_check', challenge_id=c.id) if preview else url_for('challenges.submit', challenge_id=c.id) }}"
                 data-file-url="{{ url_for('challenges.download', challenge_id=c.id) }}"
+                {% if not preview %}data-answer-url="{{ url_for('challenges.answer', challenge_id=c.id) }}"
+                data-answers-url="{{ url_for('challenges.my_answers', challenge_id=c.id) }}"{% endif %}
                 aria-haspopup="dialog">
           <span class="ch-card__top">
             <span class="ch-card__cat">{{ t(c.category) }}</span>
@@ -77,12 +79,29 @@
     <div class="modal__desc" id="m-desc"></div>
     <details class="modal__hint" id="m-hint" hidden><summary>{{ t("Hint") }}</summary><p id="m-hint-text"></p></details>
     <a class="modal__file btn btn--outline btn--sm" id="m-file" href="#" download hidden>{{ t("Download file") }}</a>
+    <ul class="file-list" id="m-files" hidden aria-label="{{ t("Files") }}"></ul>
+    <p class="flag-progress" id="m-progress" hidden></p>
     <form class="flag-form" id="m-form" novalidate>
       <label for="m-flag" class="filters__group">{{ t("Flag") }}</label>
       <input class="input" id="m-flag" name="flag" type="text" autocomplete="off" spellcheck="false" placeholder="flag{…}" maxlength="200" required>
       <button type="submit" class="btn btn--gold">{{ t("Submit flag") }}</button>
     </form>
     <p class="flag-result" id="m-result" role="status" aria-live="polite"></p>
+    <section class="answer-box" id="m-answer" hidden>
+      <h3 class="answer-box__title">{{ t("Submit an answer") }}</h3>
+      <form class="answer-form" id="m-answer-form" enctype="multipart/form-data" novalidate>
+        <label for="m-writeup" class="filters__group">{{ t("Write-up (optional)") }}</label>
+        <textarea class="input answer-form__writeup" id="m-writeup" name="writeup" rows="5" maxlength="20000"></textarea>
+        <label for="m-answer-files" class="filters__group">{{ t("Files (up to {n}, {mb} MB each)", n=config.SUBMISSION_MAX_FILES, mb=config.SUBMISSION_FILE_MAX_MB) }}</label>
+        <input class="input" id="m-answer-files" name="files" type="file" multiple
+               accept="{% for e in config.SUBMISSION_FILE_EXTENSIONS %}.{{ e }}{{ ',' if not loop.last }}{% endfor %}">
+        <p class="muted answer-form__types">{{ t("Allowed: {types}", types=config.SUBMISSION_FILE_EXTENSIONS|join(', ')) }}</p>
+        <button type="submit" class="btn btn--gold">{{ t("Send answer") }}</button>
+      </form>
+      <p class="flag-result" id="m-answer-result" role="status" aria-live="polite"></p>
+      <h3 class="answer-box__title" id="m-answers-title" hidden>{{ t("My answers") }}</h3>
+      <ul class="my-answers" id="m-answers"></ul>
+    </section>
   </div>
 </div>
 {% endblock %}

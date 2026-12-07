@@ -7,12 +7,39 @@
     {{ form.hidden_tag() }}
     {{ field(form.title) }}
     {{ field(form.description) }}
+    <div class="field">
+      <label for="kind">{{ t(form.kind.label.text) }}</label>
+      <select id="kind" name="kind" class="select">
+        {% for v, label in form.kind.choices %}<option value="{{ v }}" {{ 'selected' if form.kind.data == v }}>{{ t(label) }}</option>{% endfor %}
+      </select>
+    </div>
     <div class="form-grid">
       {{ field(form.starts_at) }}
       {{ field(form.ends_at) }}
+      {{ field(form.duration_minutes) }}
     </div>
-    <p class="muted">{{ t("Leave both empty to start and stop manually. A draft with a start time goes live automatically; a live event with an end time closes automatically and players see a countdown.") }}</p>
-    <div class="field field--check">{{ form.is_dry_run() }} {{ form.is_dry_run.label }}</div>
+    <p class="muted">{{ t("Times are in {tz}. Leave start and end empty to start and stop manually. Instead of an end time you can give a duration; it counts from the moment the event starts. A scheduled event with a start time starts automatically and closes automatically at its end.", tz=tz_name) }}</p>
+    <p class="muted">{{ t("The timer is shown to admins only. Competitors see just the status: not started, running or finished.") }}</p>
+    <div class="field field--check">{{ form.is_dry_run() }} {{ form.is_dry_run.label(text=t(form.is_dry_run.label.text)) }}</div>
+    <div class="field field--check">{{ form.scoreboard_visible() }} {{ form.scoreboard_visible.label(text=t(form.scoreboard_visible.label.text)) }}</div>
+
+    <fieldset class="form-section">
+      <legend>{{ t("“Ending soon” warning") }}</legend>
+      <p class="muted">{{ t("Optional. Competitors see only this message, never the remaining time.") }}</p>
+      <div class="field field--check">{{ form.ending_soon_enabled() }} {{ form.ending_soon_enabled.label(text=t(form.ending_soon_enabled.label.text)) }}</div>
+      {{ field(form.ending_soon_minutes) }}
+      <div class="form-grid">
+        {{ field(form.ending_soon_message) }}
+        {{ field(form.ending_soon_message_az) }}
+      </div>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend>{{ t("Quiz settings") }}</legend>
+      <p class="muted">{{ t("Used only when the event type is “Quiz”.") }}</p>
+      <div class="field field--check">{{ form.quiz_one_by_one() }} {{ form.quiz_one_by_one.label(text=t(form.quiz_one_by_one.label.text)) }}</div>
+      {{ field(form.quiz_attempts) }}
+    </fieldset>
 
     <fieldset class="check-list">
       <legend>{{ t("Challenges in this event") }}</legend>

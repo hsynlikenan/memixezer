@@ -1,0 +1,46 @@
+{% extends "admin/_layout.html" %}
+{% block admin_title %}{{ t("Questions") }} · {{ ev.title }}{% endblock %}
+{% block admin_content %}
+<p class="form-actions">
+  <a class="btn btn--gold btn--sm" href="{{ url_for('admin.quiz_question_new', event_id=ev.id) }}">{{ t("Add question") }}</a>
+  <a class="btn btn--outline btn--sm" href="{{ url_for('admin.quiz_preview', event_id=ev.id) }}">{{ t("Preview as competitor") }}</a>
+  <a class="btn btn--outline btn--sm" href="{{ url_for('admin.quiz_results', event_id=ev.id) }}">{{ t("Results") }}</a>
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('admin.event_edit', event_id=ev.id) }}">{{ t("Quiz settings") }}</a>
+</p>
+<p class="muted">{{ t("{n} questions, {p} points in total.", n=questions|length, p=total) }}
+  {{ t("One question at a time") if ev.quiz_one_by_one else t("All questions on one page") }} ·
+  {{ t("Attempts allowed: {n}", n=ev.quiz_attempts or 1) }}</p>
+{% if attempts %}<p class="notice">{{ t("{n} attempts already exist. Changing correct answers does not regrade submitted attempts.", n=attempts) }}</p>{% endif %}
+
+<ol class="quiz-builder">
+{% for q in questions %}
+  <li class="panel quiz-builder__item" id="q{{ q.id }}">
+    <header class="quiz-builder__head">
+      <span><strong>{{ t("Q{n}", n=loop.index) }}</strong> · <span class="badge">{{ t(labels[q.qtype]) }}</span>
+        · {{ t("{points} points", points=q.points) }}
+        {% if q.negative_points %} · <span class="badge badge--bad">−{{ q.negative_points }}</span>{% endif %}
+        {% if q.hint %} · {{ t("Hint") }}{% if q.hint_penalty %} (−{{ q.hint_penalty }}){% endif %}{% endif %}</span>
+    </header>
+    <p class="quiz-builder__text">{{ q.text }}</p>
+    {% if q.text_az %}<p class="muted quiz-builder__text">AZ: {{ q.text_az }}</p>{% endif %}
+    {% if q.qtype in ('single', 'multi') %}
+    <ul class="quiz-builder__options">
+      {% set right = q.correct_list() %}
+      {% for o in q.option_list() %}<li class="{{ 'is-correct' if loop.index0 in right }}">{{ o }}{% if loop.index0 in right %} ✓{% endif %}</li>{% endfor %}
+    </ul>
+    {% elif q.qtype == 'short' %}
+    <p class="muted">{{ t("Accepted answers") }}: {% for c in q.correct_list() %}<code>{{ c }}</code>{{ ', ' if not loop.last }}{% endfor %}{% if q.case_sensitive %} · {{ t("case-sensitive") }}{% endif %}</p>
+    {% endif %}
+    <div class="row-actions">
+      <a class="btn btn--outline btn--sm" href="{{ url_for('admin.quiz_question_edit', question_id=q.id) }}">{{ t("Edit") }}</a>
+      {% if not loop.first %}<form method="post" action="{{ url_for('admin.quiz_question_action', question_id=q.id, action='up') }}" class="inline-form">{{ form.csrf_token }}<button type="submit" class="btn btn--ghost btn--sm" aria-label="{{ t('Move up') }}">↑</button></form>{% endif %}
+      {% if not loop.last %}<form method="post" action="{{ url_for('admin.quiz_question_action', question_id=q.id, action='down') }}" class="inline-form">{{ form.csrf_token }}<button type="submit" class="btn btn--ghost btn--sm" aria-label="{{ t('Move down') }}">↓</button></form>{% endif %}
+      <form method="post" action="{{ url_for('admin.quiz_question_action', question_id=q.id, action='duplicate') }}" class="inline-form">{{ form.csrf_token }}<button type="submit" class="btn btn--ghost btn--sm">{{ t("Duplicate") }}</button></form>
+      <form method="post" action="{{ url_for('admin.quiz_question_action', question_id=q.id, action='delete') }}" class="inline-form" data-confirm="{{ t('Delete this question? Answers given to it are deleted too.') }}">{{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Delete") }}</button></form>
+    </div>
+  </li>
+{% else %}
+  <li class="empty">{{ t("No questions yet. Add the first one.") }}</li>
+{% endfor %}
+</ol>
+{% endblock %}

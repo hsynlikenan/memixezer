@@ -46,10 +46,21 @@ def scoreboard():
         ev = events.for_scoreboard(request.args.get("event", type=int), current_user.is_admin)
     except LookupError:
         abort(404)
+    if ev is not None and not ev.scoreboard_visible and not current_user.is_admin:
+        abort(404)
     ev_id = ev.id if ev else None
     return jsonify(
         frozen_at=frozen.isoformat() if frozen else None,
-        event=({"id": ev.id, "title": ev.title, "status": ev.status} if ev else None),
+        event=({"id": ev.id, "title": ev.title, "status": ev.public_status} if ev else None),
         you=scoring.user_score(current_user.id, ev_id),
         entries=scoring.leaderboard(ev_id),
     )
+
+
+@bp.get("/event/status.json")
+@login_required
+def event_status():
+    """Polled by competitor pages. Status and the optional "ending soon" text only: no times."""
+    from ..i18n import current_lang
+    state = events.public_state(current_lang())
+    return jsonify(state), 200, {"Cache-Control": "no-store"}

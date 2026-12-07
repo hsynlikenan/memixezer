@@ -1,26 +1,44 @@
 {% extends "admin/_layout.html" %}
 {% block admin_title %}{{ t("Events") }}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin-events.js') }}" data-status-url="{{ url_for('admin.events_status') }}" id="admin-events-js" defer></script>{% endblock %}
 {% block admin_content %}
 <p class="form-actions"><a class="btn btn--gold btn--sm" href="{{ url_for('admin.event_new') }}">{{ t("New event") }}</a></p>
-<p class="muted">{{ t("Only one event can be live at a time. Starting an event ends the one that is running. Times are UTC.") }}</p>
+<p class="muted">{{ t("Only one event can be live at a time. Starting an event ends the one that is running. Times are shown in {tz}.", tz=tz_name) }} {{ t("The countdown is visible to admins only; competitors see just the status.") }}</p>
 <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>{{ t("Title") }}</th><th>{{ t("Status") }}</th><th>{{ t("Schedule (UTC)") }}</th><th>{{ t("Challenges") }}</th><th>{{ t("Solves") }}</th><th></th></tr></thead>
+    <thead><tr><th>{{ t("Title") }}</th><th>{{ t("Status") }}</th><th>{{ t("Schedule ({tz})", tz=tz_name) }}</th><th>{{ t("Time left") }}</th><th>{{ t("Challenges") }}</th><th>{{ t("Solves") }}</th><th></th></tr></thead>
     <tbody>
     {% for e in events %}
       <tr>
         <td>{{ e.title }}{% if e.is_dry_run %} <span class="badge badge--bad">{{ t("Dry run") }}</span>{% endif %}</td>
-        <td><span class="badge {{ 'badge--ok' if e.status == 'active' else ('badge--bad' if e.status == 'ended' else '') }}">{{ {'draft': t('Draft'), 'active': t('Live'), 'ended': t('Ended')}[e.status] }}</span></td>
+        {% set st = e.admin_status %}
+        <td><span class="badge event-status event-status--{{ st }} {{ 'badge--ok' if st == 'running' else ('badge--bad' if st == 'finished' else '') }}" data-status-for="{{ e.id }}">{{ {'scheduled': t('Scheduled'), 'running': t('Running'), 'paused': t('Paused'), 'finished': t('Finished')}[st] }}</span></td>
         <td class="muted">
-          {% if e.starts_at %}{{ t("Starts") }} {{ e.starts_at.strftime('%Y-%m-%d %H:%M') }}<br>{% endif %}
-          {% if e.ends_at %}{{ t("Ends") }} {{ e.ends_at.strftime('%Y-%m-%d %H:%M') }}{% endif %}
-          {% if not e.starts_at and not e.ends_at %}{{ t("Manual") }}{% endif %}
+          {% set s_local = local(e.starts_at) %}{% set end_local = local(planned_end(e)) %}
+          {% if s_local %}{{ t("Starts") }} {{ s_local.strftime('%Y-%m-%d %H:%M') }}<br>{% endif %}
+          {% if end_local %}{{ t("Ends") }} {{ end_local.strftime('%Y-%m-%d %H:%M') }}{% endif %}
+          {% if e.duration_minutes and not e.ends_at %}<br>{{ t("{n} min", n=e.duration_minutes) }}{% endif %}
+          {% if not s_local and not end_local %}{{ t("Manual") }}{% endif %}
         </td>
+        <td>{% set left = remaining(e) %}<span class="event-countdown{{ ' is-paused' if st == 'paused' }}" data-event-id="{{ e.id }}" data-status="{{ st }}" data-remaining="{{ left if left is not none else '' }}">{% if left is none %}—{% endif %}</span></td>
         <td>{{ e.challenges|length }}</td>
         <td>{{ solve_counts.get(e.id, 0) }}</td>
         <td class="row-actions">
           <a class="btn btn--outline btn--sm" href="{{ url_for('admin.event_edit', event_id=e.id) }}">{{ t("Edit") }}</a>
+          {% if e.is_quiz %}
+          <a class="btn btn--outline btn--sm" href="{{ url_for('admin.quiz_questions', event_id=e.id) }}">{{ t("Questions") }}</a>
+          <a class="btn btn--outline btn--sm" href="{{ url_for('admin.quiz_results', event_id=e.id) }}">{{ t("Results") }}</a>
+          {% endif %}
           {% if e.status == 'active' %}
+          {% if e.is_paused %}
+          <form method="post" action="{{ url_for('admin.event_resume', event_id=e.id) }}" class="inline-form">
+            {{ form.csrf_token }}<button type="submit" class="btn btn--gold btn--sm">{{ t("Resume") }}</button>
+          </form>
+          {% else %}
+          <form method="post" action="{{ url_for('admin.event_pause', event_id=e.id) }}" class="inline-form" data-confirm="{{ t('Pause “{title}”? Submissions are refused until you resume.', title=e.title) }}">
+            {{ form.csrf_token }}<button type="submit" class="btn btn--outline btn--sm">{{ t("Pause") }}</button>
+          </form>
+          {% endif %}
           <form method="post" action="{{ url_for('admin.event_stop', event_id=e.id) }}" class="inline-form" data-confirm="{{ t('End “{title}” now? Submissions will close.', title=e.title) }}">
             {{ form.csrf_token }}<button type="submit" class="btn btn--ghost btn--sm">{{ t("Stop") }}</button>
           </form>
@@ -40,8 +58,35 @@
           </form>
         </td>
       </tr>
+      {% if e.status != 'ended' and (e.ends_at or e.duration_minutes) %}
+      <tr class="event-time-row">
+        <td colspan="7">
+          <div class="event-time">
+            <span class="event-time__label">{{ t("Adjust time") }}</span>
+            {% for m in [5, 10, 30] %}
+            <form method="post" action="{{ url_for('admin.event_time', event_id=e.id) }}" class="inline-form">
+              {{ form.csrf_token }}<input type="hidden" name="minutes" value="{{ m }}"><input type="hidden" name="sign" value="+">
+              <button type="submit" class="btn btn--outline btn--sm">+{{ m }}</button>
+            </form>
+            {% endfor %}
+            {% for m in [5, 10, 30] %}
+            <form method="post" action="{{ url_for('admin.event_time', event_id=e.id) }}" class="inline-form">
+              {{ form.csrf_token }}<input type="hidden" name="minutes" value="{{ m }}"><input type="hidden" name="sign" value="-">
+              <button type="submit" class="btn btn--ghost btn--sm">−{{ m }}</button>
+            </form>
+            {% endfor %}
+            <form method="post" action="{{ url_for('admin.event_time', event_id=e.id) }}" class="inline-form event-time__custom">
+              {{ form.csrf_token }}
+              <select class="select select--sm" name="sign" aria-label="{{ t('Add or subtract') }}"><option value="+">+</option><option value="-">−</option></select>
+              <input class="input input--sm" type="number" name="minutes" min="1" max="1440" required aria-label="{{ t('Minutes') }}" placeholder="{{ t('min') }}">
+              <button type="submit" class="btn btn--outline btn--sm">{{ t("Apply") }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endif %}
     {% else %}
-      <tr><td colspan="6" class="muted">{{ t("No events yet. Create one, assign challenges, then start it.") }}</td></tr>
+      <tr><td colspan="7" class="muted">{{ t("No events yet. Create one, assign challenges, then start it.") }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

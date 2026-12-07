@@ -1,0 +1,73 @@
+{# Quiz questions, shared by the competitor page and the admin preview.
+   Expects: ev, questions, labels. Optional: answers (question_id -> QuizAnswer), editable (bool).
+   Never renders correct answers or any time information. #}
+{% set ans = answers or {} %}
+{% set can_edit = editable|default(false) %}
+<div class="quiz-list" id="quiz-list">
+{% for q in questions %}
+  {% set a = ans.get(q.id) %}
+  {% set qn = loop.index %}
+  <article class="card quiz-q" id="quiz-q{{ q.id }}" data-qid="{{ q.id }}" data-qtype="{{ q.qtype }}">
+    <header class="quiz-q__head">
+      <span class="quiz-q__num">{{ t("Question {n} of {total}", n=qn, total=questions|length) }}</span>
+      <span class="badge">{{ t(labels[q.qtype]) if labels and q.qtype in labels else q.qtype }}</span>
+      <span class="quiz-q__pts">{{ t("{n} pts", n=q.points) }}{% if q.negative_points %} · {{ t("wrong: −{n}", n=q.negative_points|abs) }}{% endif %}</span>
+      <span class="quiz-q__saved muted" data-saved-for="{{ q.id }}" aria-live="polite"></span>
+    </header>
+    <div class="quiz-q__text">{{ localized(q, 'text') }}</div>
+
+    {% set field = 'q' ~ q.id %}
+    {% if q.qtype == 'short' %}
+      <input class="input quiz-input" type="text" name="{{ field }}" maxlength="500" autocomplete="off"
+             aria-label="{{ t('Your answer') }}" value="{{ a.value if a else '' }}"{{ ' disabled' if not can_edit }}>
+    {% elif q.qtype == 'long' %}
+      <textarea class="input quiz-input" name="{{ field }}" rows="6" maxlength="20000"
+                aria-label="{{ t('Your answer') }}"{{ ' disabled' if not can_edit }}>{{ a.value if a else '' }}</textarea>
+    {% elif q.qtype in ('single', 'multi') %}
+      {% set chosen = (a.value|default('[]', true))|fromjson_list if a else [] %}
+      <fieldset class="quiz-options">
+        <legend class="quiz-options__legend">{{ t("Choose an answer") }}</legend>
+        {% for opt in q.option_list() %}
+        <label class="quiz-option">
+          <input class="quiz-input" type="{{ 'radio' if q.qtype == 'single' else 'checkbox' }}" name="{{ field }}"
+                 value="{{ loop.index0 }}"{{ ' checked' if loop.index0 in chosen }}{{ ' disabled' if not can_edit }}>
+          <span>{{ opt }}</span>
+        </label>
+        {% endfor %}
+      </fieldset>
+    {% elif q.qtype == 'file' %}
+      <div class="quiz-file">
+        <p class="quiz-file__current" data-file-for="{{ q.id }}">
+          {% if a and a.stored_name %}
+            {{ t("Uploaded:") }} <a href="{{ url_for('quiz.answer_file', answer_id=a.id) }}">{{ a.original_name }}</a>
+          {% else %}<span class="muted">{{ t("No file uploaded yet.") }}</span>{% endif %}
+        </p>
+        {% if can_edit %}
+        <input class="input quiz-file__input" type="file" name="file{{ q.id }}" data-upload-url="{{ url_for('quiz.upload', question_id=q.id) }}"
+               aria-label="{{ t('Choose a file') }}">
+        <p class="muted quiz-file__help">{{ t("Allowed: {types}. Up to {mb} MB. Choosing a new file replaces the old one.", types=file_types, mb=file_mb) }}</p>
+        {% else %}
+        <input class="input" type="file" disabled aria-label="{{ t('Choose a file') }}">
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if q.hint %}
+    <div class="quiz-hint" data-hint-for="{{ q.id }}">
+      {% if a and a.hint_used %}
+        <p class="notice quiz-hint__text"><strong>{{ t("Hint:") }}</strong> {{ q.hint }}</p>
+      {% elif can_edit %}
+        <button type="button" class="btn btn--ghost btn--sm quiz-hint__btn" data-hint-url="{{ url_for('quiz.hint', question_id=q.id) }}"
+                data-ask="{{ t('Reveal the hint? {n} points will be taken off this question if you answer it correctly.', n=q.hint_penalty) if q.hint_penalty else t('Reveal the hint?') }}">
+          {{ t("Show hint") }}{% if q.hint_penalty %} (−{{ q.hint_penalty }}){% endif %}
+        </button>
+      {% else %}
+        <p class="muted">{{ t("Hint available") }}{% if q.hint_penalty %} (−{{ q.hint_penalty }}){% endif %}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+  </article>
+{% else %}
+  <p class="empty">{{ t("This quiz has no questions yet.") }}</p>
+{% endfor %}
+</div>

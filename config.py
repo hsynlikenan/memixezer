@@ -29,8 +29,22 @@ class Config:
     # CSRF
     WTF_CSRF_TIME_LIMIT = 8 * 3600
 
-    # Uploads (used from Step 4 on)
-    MAX_CONTENT_LENGTH = 25 * 1024 * 1024
+    # Uploads. Files live in UPLOAD_FOLDER (default <project>/uploads, outside static/) under
+    # random names and are only served by login-protected routes.
+    CHALLENGE_FILE_EXTENSIONS = ["zip", "gz", "tar", "tar.gz", "tgz", "7z", "rar", "bz2", "xz",
+                                 "pcap", "pcapng", "txt", "pdf", "png", "jpg", "jpeg", "gif", "bin",
+                                 "elf", "exe", "py", "c", "js", "json", "csv", "docx", "mp3", "wav", "mp4"]
+    CHALLENGE_FILE_MAX_MB = int(os.environ.get("CHALLENGE_FILE_MAX_MB", "25"))
+    CHALLENGE_MAX_FILES = 10
+    SUBMISSION_FILE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "pdf", "zip", "gz", "tar", "tar.gz", "tgz",
+                                  "7z", "rar"]
+    SUBMISSION_FILE_MAX_MB = int(os.environ.get("SUBMISSION_FILE_MAX_MB", "10"))
+    SUBMISSION_MAX_FILES = int(os.environ.get("SUBMISSION_MAX_FILES", "5"))
+    # Whole request cap (several files in one form). Per-file limits above are enforced separately.
+    MAX_CONTENT_LENGTH = int(os.environ.get("MAX_REQUEST_MB", "60")) * 1024 * 1024
+
+    # Event times are entered and shown to admins in this zone; stored as naive UTC.
+    TIMEZONE = os.environ.get("CTF_TIMEZONE", "Asia/Baku")
 
     # Rate limiting
     RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
@@ -40,5 +54,7 @@ class Config:
 
     # Accounts
     BULK_MAX_USERS = 50
+    # Startup migration m004 (rename players to userN and top up to 50 accounts) is opt-in.
+    ACCOUNT_TOPUP = _flag("CTF_ACCOUNT_TOPUP")
     MIN_PASSWORD_LENGTH = 12
     GENERATED_PASSWORD_LENGTH = 16

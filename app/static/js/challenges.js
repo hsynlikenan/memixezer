@@ -58,6 +58,39 @@
   var mTitle = document.getElementById("m-title");
   var mDesc = document.getElementById("m-desc");
   var mFile = document.getElementById("m-file");
+  var mFiles = document.getElementById("m-files");
+  var mProgress = document.getElementById("m-progress");
+
+  function renderFiles(files) {
+    if (!mFiles) return;
+    mFiles.textContent = "";
+    (files || []).forEach(function (f) {
+      var li = document.createElement("li");
+      li.className = "file-list__item";
+      var name = document.createElement("span");
+      name.className = "file-list__name";
+      name.textContent = f.name;
+      var size = document.createElement("span");
+      size.className = "file-list__size";
+      size.textContent = f.size_h;
+      var a = document.createElement("a");
+      a.className = "btn btn--outline btn--sm";
+      a.href = f.url;
+      a.setAttribute("download", "");
+      a.textContent = t("Download");
+      a.setAttribute("aria-label", t("Download {name}", { name: f.name }));
+      li.appendChild(name); li.appendChild(size); li.appendChild(a);
+      mFiles.appendChild(li);
+    });
+    mFiles.hidden = !(files && files.length);
+  }
+
+  function showProgress(found, total) {
+    if (!mProgress) return;
+    if (!total || total < 2) { mProgress.hidden = true; return; }
+    mProgress.textContent = t("{n}/{m} flags found", { n: found, m: total });
+    mProgress.hidden = false;
+  }
   var mHint = document.getElementById("m-hint");
   var mHintText = document.getElementById("m-hint-text");
   var mForm = document.getElementById("m-form");
@@ -101,6 +134,85 @@
     });
   }
 
+  // ---------------------------------------------------------- manual answers
+  var mAnswer = document.getElementById("m-answer");
+  var mAnswerForm = document.getElementById("m-answer-form");
+  var mAnswerResult = document.getElementById("m-answer-result");
+  var mAnswers = document.getElementById("m-answers");
+  var mAnswersTitle = document.getElementById("m-answers-title");
+  var mAnswerSubmit = mAnswerForm ? mAnswerForm.querySelector('button[type="submit"]') : null;
+  var STATUS_LABEL = { pending: "Pending", approved: "Approved", rejected: "Rejected" };
+
+  function setAnswerResult(text, state) {
+    if (!mAnswerResult) return;
+    mAnswerResult.textContent = text || "";
+    mAnswerResult.classList.remove("is-ok", "is-bad");
+    if (state) mAnswerResult.classList.add(state);
+  }
+
+  function resetAnswers() {
+    if (!mAnswer) return;
+    mAnswer.hidden = true;
+    if (mAnswerForm) mAnswerForm.reset();
+    if (mAnswerSubmit) mAnswerSubmit.disabled = false;
+    setAnswerResult("");
+    renderAnswers([]);
+  }
+
+  function renderAnswers(list) {
+    if (!mAnswers) return;
+    mAnswers.textContent = "";
+    var pending = false;
+    (list || []).forEach(function (a) {
+      if (a.status === "pending") pending = true;
+      var li = document.createElement("li");
+      li.className = "my-answer my-answer--" + a.status;
+      var head = document.createElement("div");
+      head.className = "my-answer__head";
+      var st = document.createElement("span");
+      st.className = "my-answer__status my-answer__status--" + a.status;
+      st.textContent = t(STATUS_LABEL[a.status] || a.status);
+      if (a.status === "approved") st.textContent += " · " + t("{points} points", { points: a.points || 0 });
+      var when = document.createElement("span");
+      when.className = "my-answer__when";
+      when.textContent = a.created_at || "";
+      head.appendChild(st); head.appendChild(when);
+      li.appendChild(head);
+      if (a.comment) {
+        var c = document.createElement("p");
+        c.className = "my-answer__comment";
+        c.textContent = t("Reviewer comment") + ": " + a.comment;
+        li.appendChild(c);
+      }
+      if (a.files && a.files.length) {
+        var ul = document.createElement("ul");
+        ul.className = "file-list my-answer__files";
+        a.files.forEach(function (f) {
+          var fi = document.createElement("li");
+          fi.className = "file-list__item";
+          var n = document.createElement("span"); n.className = "file-list__name"; n.textContent = f.name;
+          var z = document.createElement("span"); z.className = "file-list__size"; z.textContent = f.size_h;
+          var d = document.createElement("a"); d.className = "btn btn--outline btn--sm"; d.href = f.url;
+          d.setAttribute("download", ""); d.textContent = t("Download");
+          fi.appendChild(n); fi.appendChild(z); fi.appendChild(d);
+          ul.appendChild(fi);
+        });
+        li.appendChild(ul);
+      }
+      mAnswers.appendChild(li);
+    });
+    if (mAnswersTitle) mAnswersTitle.hidden = !(list && list.length);
+    if (mAnswerForm) mAnswerForm.hidden = pending;
+    if (pending) setAnswerResult(t("Your answer is waiting for review."), "is-ok");
+  }
+
+  function loadAnswers(card, seq) {
+    fetch(card.dataset.answersUrl, { headers: { "Accept": "application/json" }, credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { if (seq === requestSeq && card === current) renderAnswers(d.answers); })
+      .catch(function () { /* the list is optional; the form still works */ });
+  }
+
   function openModal(card) {
     current = card;
     lastFocus = document.activeElement;
@@ -110,10 +222,15 @@
     mTitle.textContent = t("Loading…");
     mDesc.textContent = "";
     mFile.hidden = true;
+    renderFiles([]);
+    showProgress(0, 0);
     if (mHint) { mHint.hidden = true; mHint.open = false; mHintText.textContent = ""; }
     setResult("");
+    resetAnswers();
+    mForm.hidden = false;
     setSolved(card.classList.contains("is-solved"));
     if (card.classList.contains("is-solved")) setResult(t("You already solved this one."), "is-ok");
+    applyEventState();
 
     modal.classList.add("is-open");
     modal.setAttribute("aria-hidden", "false");
@@ -132,6 +249,13 @@
           mFile.href = card.dataset.fileUrl;
           mFile.textContent = t("Download {name}", { name: d.file_name || t("file") });
           mFile.hidden = false;
+        }
+        renderFiles(d.files);
+        if (d.flag_mode === "all" && !d.solved) showProgress(d.flag_found, d.flag_total);
+        mForm.hidden = d.accepts_flags === false;
+        if (d.accepts_answers && card.dataset.answerUrl && mAnswer) {
+          mAnswer.hidden = false;
+          loadAnswers(card, seq);
         }
         if (d.solved) {
           card.classList.add("is-solved");
@@ -194,13 +318,21 @@
     })
       .then(function (r) {
         if (r.status === 429) throw { message: t("Too many attempts. Wait a minute and try again.") };
+        if (r.status === 403) return r.json().then(function (d) { throw { message: d.message }; });
         if (r.status === 400) throw { message: t("Your session expired. Refresh the page and try again.") };
         if (!r.ok) throw { message: t("Something went wrong (HTTP {status}).", { status: r.status }) };
         return r.json();
       })
       .then(function (d) {
         if (card !== current) return;
-        if (d.correct) {
+        if (d.correct && d.partial) {
+          setResult(d.message, "is-ok");
+          showProgress(d.progress, d.total);
+          if (mSubmit) mSubmit.disabled = false;
+          mFlag.value = "";
+          mFlag.focus();
+        } else if (d.correct) {
+          showProgress(0, 0);
           setResult(d.message || t("Correct!"), "is-ok");
           card.classList.add("is-solved");
           setSolved(true);
@@ -217,5 +349,69 @@
         shake();
         if (mSubmit) mSubmit.disabled = false;
       });
+  });
+  if (mAnswerForm) mAnswerForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!current || !current.dataset.answerUrl) return;
+    var card = current;
+    var body = new FormData(mAnswerForm);
+    var files = mAnswerForm.querySelector('input[type="file"]');
+    var hasText = String(body.get("writeup") || "").trim() !== "";
+    if (!hasText && !(files && files.files.length)) {
+      setAnswerResult(t("Add a write-up or at least one file."), "is-bad");
+      return;
+    }
+    if (mAnswerSubmit) mAnswerSubmit.disabled = true;
+    setAnswerResult(t("Uploading…"));
+    fetch(card.dataset.answerUrl, {
+      method: "POST",
+      body: body,
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": csrf, "Accept": "application/json" }
+    })
+      .then(function (r) {
+        if (r.status === 429) throw { message: t("Too many attempts. Wait a minute and try again.") };
+        if (r.status === 413) throw { message: t("The files are too large.") };
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          if (r.status === 400 && !d.message) throw { message: t("Your session expired. Refresh the page and try again.") };
+          if (!r.ok) throw { message: d.message || t("Something went wrong (HTTP {status}).", { status: r.status }) };
+          return d;
+        });
+      })
+      .then(function (d) {
+        if (card !== current) return;
+        mAnswerForm.reset();
+        if (mAnswerSubmit) mAnswerSubmit.disabled = false;
+        setAnswerResult(d.message || t("Answer sent. An admin will review it."), "is-ok");
+        loadAnswers(card, requestSeq);
+      })
+      .catch(function (err) {
+        if (card !== current) return;
+        setAnswerResult((err && err.message) || t("Network error. Try again."), "is-bad");
+        if (mAnswerSubmit) mAnswerSubmit.disabled = false;
+      });
+  });
+  // Event status changes arrive from event-status.js (light polling). When the event is not
+  // running, lock the submit buttons but keep whatever the competitor typed; the server rejects
+  // submissions anyway, this only gives a clear message without a page reload.
+  var banner = document.querySelector("[data-event-status]");
+  var eventOpen = !banner || banner.getAttribute("data-event-status") === "running";
+  function closedText() { return t("The event has ended."); }
+  function applyEventState() {
+    var solved = current && current.classList.contains("is-solved");
+    if (mSubmit) mSubmit.disabled = !eventOpen || !!solved;
+    if (mAnswerSubmit) mAnswerSubmit.disabled = !eventOpen;
+    if (!eventOpen) {
+      if (!solved) setResult(closedText(), "is-bad");
+      setAnswerResult(closedText(), "is-bad");
+    }
+  }
+  document.addEventListener("ctf:event-status", function (e) {
+    var status = e.detail && e.detail.status;
+    var wasOpen = eventOpen;
+    eventOpen = status === "running";
+    if (!current) return;
+    applyEventState();
+    if (eventOpen && !wasOpen) { setResult(""); setAnswerResult(""); }
   });
 })();
