@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Quiz") }} · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page">
+  <div class="container">
+    <div class="page__head reveal">
+      <p class="eyebrow">{{ t("Quiz") }}</p>
+      <h1 class="page__title">{{ ev.title if ev else t("Quiz") }}</h1>
+      {% if ev %}<p class="muted">{{ t("{n} questions · up to {pts} points.", n=questions|length, pts=max_score) }}</p>{% endif %}
+    </div>
+
+    {% if closed %}
+      <p class="empty" id="quiz-closed">{{ closed }}</p>
+    {% elif current_user.is_admin %}
+      <p class="notice" id="quiz-admin">{{ t("Admins cannot take the quiz. Use the preview instead.") }}
+        <a href="{{ url_for('admin.quiz_preview', event_id=ev.id) }}">{{ t("Preview as competitor") }}</a> ·
+        <a href="{{ url_for('admin.quiz_results', event_id=ev.id) }}">{{ t("Results") }}</a></p>
+    {% elif att %}
+      <p class="notice quiz-status" id="quiz-status">
+        {{ t("Attempt {n}.", n=att.number) }} {{ t("Your answers are saved as you go. Press “Submit answers” when you are done; you cannot change them afterwards.") }}
+        <span class="quiz-status__count" id="quiz-count" aria-live="polite"></span>
+      </p>
+      <form method="post" action="{{ url_for('quiz.submit') }}" id="quiz-form" class="quiz-form"
+            data-ask="{{ t('Submit your answers? You cannot change them afterwards.') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="_full" value="1">
+        {% include "quiz/_questions.html" %}
+        <nav class="quiz-nav hidden" id="quiz-nav" aria-label="{{ t('Questions') }}">
+          <button type="button" class="btn btn--outline btn--sm" id="quiz-prev">← {{ t("Previous") }}</button>
+          <span class="quiz-nav__pos muted" id="quiz-pos" aria-live="polite"></span>
+          <button type="button" class="btn btn--outline btn--sm" id="quiz-next">{{ t("Next") }} →</button>
+        </nav>
+        <p class="form-actions quiz-form__actions">
+          <button type="submit" class="btn btn--gold" id="quiz-submit">{{ t("Submit answers") }}</button>
+        </p>
+      </form>
+    {% elif can_start %}
+      <div class="card quiz-start" id="quiz-start">
+        <p>{{ t("{n} questions · up to {pts} points.", n=questions|length, pts=max_score) }}
+          {% if ev.quiz_attempts and ev.quiz_attempts > 1 %}{{ t("Attempts left: {n}.", n=attempts_left) }}{% endif %}</p>
+        <p class="muted">{{ t("Your answers are saved as you go. Press “Submit answers” when you are done; you cannot change them afterwards.") }}</p>
+        <form method="post" action="{{ url_for('quiz.start') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn--gold" id="quiz-begin">{{ t("Start the quiz") if not history else t("Start a new attempt") }}</button>
+        </form>
+      </div>
+    {% elif not questions %}
+      <p class="empty">{{ t("This quiz has no questions yet.") }}</p>
+    {% else %}
+      <p class="empty" id="quiz-done">{{ t("You have used all your attempts.") }}</p>
+    {% endif %}
+
+    {% if history %}
+    <h2 class="quiz-history__title">{{ t("Your attempts") }}</h2>
+    <div class="table-wrap">
+      <table class="table quiz-history" id="quiz-history">
+        <thead><tr><th>{{ t("Attempt") }}</th><th>{{ t("Score") }}</th></tr></thead>
+        <tbody>
+        {% for h in history %}
+          <tr><td>{{ h.number }}</td>
+            <td>{{ h.score }} / {{ max_score }}{% if pending.get(h.id) %} <span class="muted">({{ t("pending review") }})</span>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}{% if att %}<script src="{{ url_for('static', filename='js/quiz.js') }}" id="quiz-js" data-save-url="{{ url_for('quiz.save') }}" data-one-by-one="{{ '1' if ev.quiz_one_by_one else '0' }}" defer></script>{% endif %}{% endblock %}

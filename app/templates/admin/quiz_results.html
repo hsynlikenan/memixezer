@@ -1,0 +1,29 @@
+{% extends "admin/_layout.html" %}
+{% block admin_title %}{{ t("Results") }} · {{ ev.title }}{% endblock %}
+{% block admin_content %}
+<p class="form-actions">
+  <a class="btn btn--outline btn--sm" href="{{ url_for('admin.quiz_results_csv', event_id=ev.id) }}">{{ t("Export CSV") }}</a>
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('admin.quiz_questions', event_id=ev.id) }}">{{ t("Questions") }}</a>
+</p>
+<p class="muted">{{ t("Maximum score: {n}.", n=max_score) }} {{ t("{n} answers waiting for review.", n=pending) }}</p>
+<div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>#</th><th>{{ t("User") }}</th><th>{{ t("Attempt") }}</th><th>{{ t("Status") }}</th><th>{{ t("Submitted (UTC)") }}</th><th>{{ t("Score") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for a in attempts %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td><code>{{ a.user.username }}</code>{% if a.user.display_name %} <span class="muted">{{ a.user.display_name }}</span>{% endif %}</td>
+        <td>{{ a.number }}</td>
+        <td>{% if a.submitted_at %}<span class="badge badge--ok">{{ t("Submitted") }}</span>{% else %}<span class="badge">{{ t("In progress") }}</span>{% endif %}</td>
+        <td class="muted">{{ a.submitted_at.strftime('%Y-%m-%d %H:%M:%S') if a.submitted_at else '—' }}</td>
+        <td>{{ a.score if a.score is not none else '—' }}</td>
+        <td><a class="btn btn--outline btn--sm" href="{{ url_for('admin.quiz_attempt', attempt_id=a.id) }}">{{ t("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ t("No attempts yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

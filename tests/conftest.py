@@ -18,6 +18,7 @@ def app(tmp_path):
             "SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'test.db'}",
             "WTF_CSRF_ENABLED": False,
             "RATELIMIT_ENABLED": False,
+            "UPLOAD_FOLDER": str(tmp_path / "uploads"),  # never write into the real uploads/
         }
     )
     yield app

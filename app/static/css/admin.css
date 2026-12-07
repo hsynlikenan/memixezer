@@ -37,3 +37,37 @@
 .admin__main { min-width: 0; }
 
 .admin h2.eyebrow, .admin__main > h2.eyebrow { margin: 40px 0 8px; }
+
+/* ---- manual answer review ---- */
+.answer-list { display: grid; gap: 1rem; margin-bottom: 1.5rem; }
+.answer-card { padding: 1rem 1.25rem; border-left: 4px solid var(--rule-strong); }
+.answer-card--pending { border-left-color: var(--gold, #c9a227); }
+.answer-card--approved { border-left-color: #2e7d32; }
+.answer-card--rejected { border-left-color: var(--red, #c8102e); }
+.answer-card__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; align-items: center; }
+.answer-card__when { margin: .25rem 0 .75rem; font-size: .85rem; }
+.answer-card__writeup { white-space: pre-wrap; word-break: break-word; max-height: 18rem; overflow: auto;
+  background: var(--bg-alt); border: 1px solid var(--rule); border-radius: var(--radius); padding: .75rem; font-size: .9rem; }
+.answer-card__files { margin-top: .75rem; }
+.answer-thumb { width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--rule); border-radius: 4px; }
+.answer-card__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; margin-top: .75rem; }
+.answer-review { display: grid; gap: .5rem; align-content: start; }
+.answer-review label { display: grid; gap: .25rem; font-size: .85rem; font-weight: 600; color: var(--navy); }
+.answer-review textarea.answer-review__comment { min-height: 4rem; }
+.answer-review .btn { justify-self: start; }
+.answer-card__review { margin: .75rem 0 .5rem; font-size: .9rem; color: var(--muted); }
+.input--sm { max-width: 8rem; }
+
+/* ---- events: admin timer ---- */
+.event-countdown { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--navy); white-space: nowrap; }
+.event-countdown.is-paused { color: var(--muted); }
+.event-countdown.is-low { color: var(--red); }
+.event-status--paused { background: var(--warn-bg); color: var(--navy); }
+.event-time-row td { padding-top: 0; border-top: 0; }
+.event-time { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .85rem; }
+.event-time__label { font-weight: 600; color: var(--navy); margin-right: .25rem; }
+.event-time__custom { display: inline-flex; gap: .25rem; align-items: center; }
+.event-time__custom .input--sm { max-width: 5.5rem; }
+.select--sm { padding: .25rem .4rem; font-size: .85rem; }
+.form-section { border: 1px solid var(--rule); border-radius: var(--radius); padding: .75rem 1rem 1rem; margin: 1rem 0; }
+.form-section legend { font-weight: 700; color: var(--navy); padding: 0 .35rem; }

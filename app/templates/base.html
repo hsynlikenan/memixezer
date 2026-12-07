@@ -36,6 +36,7 @@
       <nav aria-label="{{ t("Primary") }}">
         <ul class="nav__links" id="nav-links">
           <li class="nav__item"><a href="{{ url_for('challenges.index') }}" class="{{ 'is-active' if ep.startswith('challenges.') }}">{{ t("Challenges") }}</a><span class="nav__drop">{{ t("Browse and solve challenges by category.") }}</span></li>
+          {% if logged_in %}{% set _ev = active_event() %}{% if is_admin or (_ev and _ev.is_quiz) %}<li class="nav__item"><a href="{{ url_for('quiz.index') }}" class="{{ 'is-active' if ep.startswith('quiz.') }}">{{ t("Quiz") }}</a><span class="nav__drop">{{ t("Answer the questions of the running quiz.") }}</span></li>{% endif %}{% endif %}
           <li class="nav__item"><a href="{{ url_for('scoreboard.index') }}" class="{{ 'is-active' if ep.startswith('scoreboard.') }}">{{ t("Scoreboard") }}</a><span class="nav__drop">{{ t("See how you rank against other players.") }}</span></li>
           <li class="nav__item"><a href="{{ url_for('main.index') }}#how-it-works">{{ t("How it works") }}</a><span class="nav__drop">{{ t("Four steps from sign-in to flag.") }}</span></li>
           <li class="nav__item"><a href="{{ url_for('main.rules') }}" class="{{ 'is-active' if ep == 'main.rules' }}">{{ t("Rules") }}</a><span class="nav__drop">{{ t("Fair-play rules for every event.") }}</span></li>
@@ -66,13 +67,14 @@
     </div>
   </header>
 
-  {% set _ev = active_event() if logged_in else None %}
-  {% if _ev and _ev.ends_at %}
-  <div class="event-banner" role="status" data-countdown="{{ _ev.ends_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">
+  {% set _eb = event_banner() if logged_in else None %}
+  {% if _eb and _eb.status %}
+  <div class="event-banner event-banner--{{ _eb.status }}" role="status" aria-live="polite" data-event-status="{{ _eb.status }}" data-status-url="{{ url_for('main.event_status') }}">
     <div class="container event-banner__inner">
-      <span class="event-banner__title">{{ _ev.title }}</span>
-      <span class="event-banner__time">{{ t("ends in") }} <strong data-countdown-out>{{ _ev.ends_at.strftime('%Y-%m-%d %H:%M') }} UTC</strong></span>
+      <span class="event-banner__title" data-event-title>{{ _eb.title }}</span>
+      <span class="event-banner__state"><span class="event-banner__dot" aria-hidden="true"></span><strong data-event-label>{{ _eb.label }}</strong></span>
     </div>
+    <div class="event-banner__soon{{ '' if _eb.message else ' is-hidden' }}" data-event-message>{{ _eb.message or '' }}</div>
   </div>
   {% endif %}
 
@@ -122,7 +124,7 @@
   <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/reveal.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/counters.js') }}" defer></script>
-  {% if _ev and _ev.ends_at %}<script src="{{ url_for('static', filename='js/countdown.js') }}" defer></script>{% endif %}
+  {% if _eb and _eb.status %}<script src="{{ url_for('static', filename='js/event-status.js') }}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

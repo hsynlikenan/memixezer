@@ -104,9 +104,27 @@ class Challenge(db.Model):
     # Optional Azerbaijani translations; players on the AZ locale see these when present.
     title_az = db.Column(db.String(120))
     description_az = db.Column(db.Text)
+    # "any": one correct flag solves it. "all": every flag must be found (progress n/m).
+    flag_mode = db.Column(db.String(8), nullable=False, default="any", server_default="any")
+    # "flag": flag box only; "manual": answer + files reviewed by an admin; "both": either.
+    answer_type = db.Column(db.String(8), nullable=False, default="flag", server_default="flag")
 
     solves = db.relationship("Solve", back_populates="challenge", cascade="all, delete-orphan")
     submissions = db.relationship("Submission", back_populates="challenge", cascade="all, delete-orphan")
+    files = db.relationship("ChallengeFile", back_populates="challenge", cascade="all, delete-orphan",
+                            order_by="ChallengeFile.id")
+
+    @property
+    def accepts_flags(self) -> bool:
+        return self.answer_type in ("flag", "both")
+
+    @property
+    def accepts_answers(self) -> bool:
+        return self.answer_type in ("manual", "both")
+
+    @property
+    def flag_count(self) -> int:
+        return len(self.flag_pairs())
 
     # -- flags -------------------------------------------------------------------------------
     def _norm(self, flag: str) -> str:
@@ -137,13 +155,54 @@ class Challenge(db.Model):
             self.extra_flags = json.dumps(pairs)
 
     def check_flag(self, submitted: str) -> bool:
+        return self.match_flag(submitted) is not None
+
+    def match_flag(self, submitted: str) -> int | None:
+        """Index of the matching flag (0 = primary), or None."""
         from .security import check_flag
         value = self._norm(submitted)
         if not value:
-            return False
+            return None
         # Check every pair (no early exit) so timing doesn't reveal which answer matched.
         results = [check_flag(value, salt, h) for salt, h in self.flag_pairs()]
-        return any(results)
+        return next((i for i, ok in enumerate(results) if ok), None)
+
+    def set_flag_list(self, flags: list[str]) -> None:
+        """Replace all flags: the first becomes the primary, the rest extras."""
+        flags = [f for f in flags if f and f.strip()]
+        if not flags:
+            raise ValueError("At least one flag is required.")
+        self.set_flags(flags[0], flags[1:])
+
+    def remove_flag(self, index: int) -> None:
+        import json
+        pairs = self.flag_pairs()
+        if len(pairs) <= 1 or not 0 <= index < len(pairs):
+            raise ValueError("A challenge needs at least one flag.")
+        del pairs[index]
+        self.flag_salt, self.flag_hash = pairs[0]
+        self.extra_flags = json.dumps([list(p) for p in pairs[1:]])
+
+    def replace_flag(self, index: int, value: str) -> None:
+        import json
+        from .security import hash_flag, new_salt
+        pairs = self.flag_pairs()
+        if not value.strip() or not 0 <= index < len(pairs):
+            raise ValueError("Invalid flag.")
+        salt = new_salt()
+        pairs[index] = (salt, hash_flag(self._norm(value), salt))
+        self.flag_salt, self.flag_hash = pairs[0]
+        self.extra_flags = json.dumps([list(p) for p in pairs[1:]])
+
+    def add_flag(self, value: str) -> None:
+        import json
+        from .security import hash_flag, new_salt
+        if not value.strip():
+            raise ValueError("Invalid flag.")
+        pairs = [list(p) for p in self.flag_pairs()[1:]]
+        salt = new_salt()
+        pairs.append([salt, hash_flag(self._norm(value), salt)])
+        self.extra_flags = json.dumps(pairs)
 
     @property
     def extra_flag_count(self) -> int:
@@ -179,17 +238,63 @@ class Event(db.Model):
     description = db.Column(db.Text, nullable=False, default="")
     status = db.Column(db.String(10), nullable=False, default="draft")
     starts_at = db.Column(db.DateTime)  # scheduled auto-start (naive UTC)
-    ends_at = db.Column(db.DateTime)    # scheduled auto-end; drives the countdown banner
+    ends_at = db.Column(db.DateTime)    # scheduled auto-end; admin-only; never sent to competitors
     started_at = db.Column(db.DateTime)
     ended_at = db.Column(db.DateTime)
     is_dry_run = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # Pause: status stays "active" (the DB allows one active event); paused_at marks the pause.
+    # When resumed, the pause length is added to ends_at so no playing time is lost.
+    paused_at = db.Column(db.DateTime)
+    paused_seconds = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    duration_minutes = db.Column(db.Integer)  # alternative to ends_at: end = start + duration
+    ending_soon_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    ending_soon_minutes = db.Column(db.Integer)
+    ending_soon_message = db.Column(db.Text)
+    ending_soon_message_az = db.Column(db.Text)
+    scoreboard_visible = db.Column(db.Boolean, nullable=False, default=True, server_default="1")
+    kind = db.Column(db.String(8), nullable=False, default="ctf", server_default="ctf")  # ctf | quiz
+    quiz_one_by_one = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    quiz_attempts = db.Column(db.Integer, nullable=False, default=1, server_default="1")
 
     challenges = db.relationship("Challenge", secondary=event_challenges, order_by="Challenge.id")
+    questions = db.relationship("QuizQuestion", back_populates="event", cascade="all, delete-orphan",
+                                order_by="(QuizQuestion.position, QuizQuestion.id)")
 
     @property
     def is_active(self) -> bool:
         return self.status == "active"
+
+    @property
+    def is_paused(self) -> bool:
+        return self.status == "active" and self.paused_at is not None
+
+    @property
+    def is_running(self) -> bool:
+        return self.status == "active" and self.paused_at is None
+
+    @property
+    def is_quiz(self) -> bool:
+        return self.kind == "quiz"
+
+    @property
+    def admin_status(self) -> str:
+        """scheduled | running | paused | finished (admin vocabulary)."""
+        if self.status == "ended":
+            return "finished"
+        if self.status == "active":
+            return "paused" if self.paused_at else "running"
+        return "scheduled"
+
+    @property
+    def public_status(self) -> str:
+        """What competitors may know: not_started | running | finished. Paused shows as running
+        (submissions are refused with a message); times are never exposed."""
+        if self.status == "ended":
+            return "finished"
+        if self.status == "active":
+            return "running"
+        return "not_started"
 
 
 class Solve(db.Model):
@@ -268,6 +373,190 @@ class AuditLog(db.Model):
 def audit(action: str, detail: str = "", actor=None, ip: str | None = None) -> None:
     """Queue an audit row on the session; the caller commits."""
     db.session.add(AuditLog(actor_id=getattr(actor, "id", None), action=action, detail=detail[:500], ip=ip))
+
+
+class ChallengeFile(db.Model):
+    """An attachment of a challenge. stored_name is random; original_name is for display only."""
+    __tablename__ = "challenge_files"
+
+    id = db.Column(db.Integer, primary_key=True)
+    challenge_id = db.Column(db.Integer, db.ForeignKey("challenges.id", ondelete="CASCADE"), nullable=False, index=True)
+    stored_name = db.Column(db.String(64), nullable=False, unique=True)
+    original_name = db.Column(db.String(255), nullable=False)
+    size = db.Column(db.Integer, nullable=False, default=0)
+    sha256 = db.Column(db.String(64), nullable=False, default="")
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    challenge = db.relationship("Challenge", back_populates="files")
+
+
+class FlagProgress(db.Model):
+    """Flags found so far in a flag_mode='all' challenge. Stores only the flag index."""
+    __tablename__ = "flag_progress"
+    __table_args__ = (UniqueConstraint("event_id", "user_id", "challenge_id", "flag_index",
+                                       name="uq_flag_progress"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    challenge_id = db.Column(db.Integer, db.ForeignKey("challenges.id", ondelete="CASCADE"), nullable=False, index=True)
+    flag_index = db.Column(db.Integer, nullable=False)
+    found_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+ANSWER_STATUSES = ("pending", "approved", "rejected")
+
+
+class AnswerSubmission(db.Model):
+    """A manually reviewed answer (write-up and/or files) to a challenge."""
+    __tablename__ = "answer_submissions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    challenge_id = db.Column(db.Integer, db.ForeignKey("challenges.id", ondelete="CASCADE"), nullable=False, index=True)
+    writeup = db.Column(db.Text, nullable=False, default="")
+    status = db.Column(db.String(10), nullable=False, default="pending", index=True)
+    points = db.Column(db.Integer)
+    comment = db.Column(db.Text)
+    reviewer_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    reviewed_at = db.Column(db.DateTime)
+
+    user = db.relationship("User", foreign_keys=[user_id])
+    reviewer = db.relationship("User", foreign_keys=[reviewer_id])
+    challenge = db.relationship("Challenge")
+    event = db.relationship("Event")
+    files = db.relationship("AnswerFile", back_populates="submission", cascade="all, delete-orphan",
+                            order_by="AnswerFile.id")
+
+
+class AnswerFile(db.Model):
+    __tablename__ = "answer_files"
+
+    id = db.Column(db.Integer, primary_key=True)
+    submission_id = db.Column(db.Integer, db.ForeignKey("answer_submissions.id", ondelete="CASCADE"),
+                              nullable=False, index=True)
+    stored_name = db.Column(db.String(64), nullable=False, unique=True)
+    original_name = db.Column(db.String(255), nullable=False)
+    ext = db.Column(db.String(10), nullable=False, default="")
+    size = db.Column(db.Integer, nullable=False, default=0)
+    sha256 = db.Column(db.String(64), nullable=False, default="")
+
+    submission = db.relationship("AnswerSubmission", back_populates="files")
+
+
+QUESTION_TYPES = ("short", "single", "multi", "long", "file")
+
+
+class QuizQuestion(db.Model):
+    """A question of a quiz event. Accepted answers are stored in plain text but only
+    server-side (the admin needs to see them in the builder); they are never sent to competitors."""
+    __tablename__ = "quiz_questions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    qtype = db.Column(db.String(8), nullable=False, default="short")
+    text = db.Column(db.Text, nullable=False, default="")
+    text_az = db.Column(db.Text)
+    options = db.Column(db.Text, nullable=False, default="[]")  # JSON list of option strings
+    correct = db.Column(db.Text, nullable=False, default="[]")  # JSON: accepted answers / option indexes
+    points = db.Column(db.Integer, nullable=False, default=1)
+    negative_points = db.Column(db.Integer, nullable=False, default=0)  # deducted when wrong (auto types)
+    hint = db.Column(db.Text)
+    hint_penalty = db.Column(db.Integer, nullable=False, default=0)
+    case_sensitive = db.Column(db.Boolean, nullable=False, default=False)
+
+    event = db.relationship("Event", back_populates="questions")
+
+    @property
+    def auto_graded(self) -> bool:
+        return self.qtype in ("short", "single", "multi")
+
+    def option_list(self) -> list[str]:
+        import json
+        try:
+            return [str(o) for o in json.loads(self.options or "[]")]
+        except (ValueError, TypeError):
+            return []
+
+    def correct_list(self) -> list:
+        import json
+        try:
+            v = json.loads(self.correct or "[]")
+            return v if isinstance(v, list) else []
+        except (ValueError, TypeError):
+            return []
+
+    def grade(self, value) -> bool:
+        """value: str for short, list[int] for single/multi."""
+        correct = self.correct_list()
+        if self.qtype == "short":
+            v = (value or "").strip()
+            if not self.case_sensitive:
+                return v.lower() in {str(c).strip().lower() for c in correct}
+            return v in {str(c).strip() for c in correct}
+        if self.qtype in ("single", "multi"):
+            try:
+                got = {int(x) for x in (value or [])}
+            except (TypeError, ValueError):
+                return False
+            return got == {int(c) for c in correct} and bool(got)
+        return False
+
+
+class QuizAttempt(db.Model):
+    __tablename__ = "quiz_attempts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    number = db.Column(db.Integer, nullable=False, default=1)
+    started_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    submitted_at = db.Column(db.DateTime)
+    score = db.Column(db.Integer)  # auto part + graded manual part; recomputed on grading
+
+    user = db.relationship("User")
+    event = db.relationship("Event")
+    answers = db.relationship("QuizAnswer", back_populates="attempt", cascade="all, delete-orphan")
+
+    __table_args__ = (UniqueConstraint("event_id", "user_id", "number", name="uq_quiz_attempt"),)
+
+
+class QuizAnswer(db.Model):
+    __tablename__ = "quiz_answers"
+    __table_args__ = (UniqueConstraint("attempt_id", "question_id", name="uq_quiz_answer"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    attempt_id = db.Column(db.Integer, db.ForeignKey("quiz_attempts.id", ondelete="CASCADE"), nullable=False, index=True)
+    question_id = db.Column(db.Integer, db.ForeignKey("quiz_questions.id", ondelete="CASCADE"), nullable=False, index=True)
+    value = db.Column(db.Text, nullable=False, default="")  # text, or JSON list of option indexes
+    stored_name = db.Column(db.String(64))
+    original_name = db.Column(db.String(255))
+    hint_used = db.Column(db.Boolean, nullable=False, default=False)
+    is_correct = db.Column(db.Boolean)  # None = needs manual grading
+    points = db.Column(db.Integer)      # awarded (may be negative)
+    comment = db.Column(db.Text)
+
+    attempt = db.relationship("QuizAttempt", back_populates="answers")
+    question = db.relationship("QuizQuestion")
+
+
+class Draft(db.Model):
+    """Autosaved, not-yet-submitted text (flag box, write-up). Kept for admin review."""
+    __tablename__ = "drafts"
+    __table_args__ = (UniqueConstraint("event_id", "user_id", "kind", "ref_id", name="uq_draft"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = db.Column(db.String(12), nullable=False)  # flag | writeup
+    ref_id = db.Column(db.Integer, nullable=False)   # challenge id
+    content = db.Column(db.Text, nullable=False, default="")
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+    user = db.relationship("User")
 
 
 class Announcement(db.Model):

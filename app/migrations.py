@@ -78,6 +78,7 @@ class _Migrator:
             self.m001_user_names()
             self.m002_events()
             self.m003_challenges()
+            self.m005_features()
             self.m004_accounts()
         return self.applied
 
@@ -89,7 +90,12 @@ class _Migrator:
         admin download. Skipped on an empty DB (seed.py creates the accounts there).
         """
         import json
+        import os
         from .security import generate_password, hash_password
+        # Opt-in only: this step renames accounts and creates new ones, so it never runs on a
+        # normal start. Enable with ACCOUNT_TOPUP=True in config or CTF_ACCOUNT_TOPUP=1.
+        if not (self.app.config.get("ACCOUNT_TOPUP") or os.environ.get("CTF_ACCOUNT_TOPUP") == "1"):
+            return
         target = ACCOUNT_TARGET
         q = lambda sql, **kw: self.conn.execute(text(sql), kw)  # noqa: E731
         if not q("SELECT count(*) FROM users").scalar():
@@ -134,6 +140,30 @@ class _Migrator:
         if "settings" in self.tables():
             q("DELETE FROM settings WHERE key=:k", k=USER_NUMBER_KEY)
             q("INSERT INTO settings (key, value) VALUES (:k, :v)", k=USER_NUMBER_KEY, v=str(max(target, have) + 1))
+
+    def m005_features(self) -> None:
+        """Multi-flag modes, answer types, event pause/extend, ending-soon warning, quiz settings.
+
+        ADD COLUMN only. New tables (challenge_files, answer_submissions, quiz_*, ...) are created
+        by db.create_all(), which never alters existing tables.
+        """
+        cols = self.columns("challenges")
+        for name, ddl in (("flag_mode", "VARCHAR(8) NOT NULL DEFAULT 'any'"),
+                          ("answer_type", "VARCHAR(8) NOT NULL DEFAULT 'flag'")):
+            self.run(f"challenges.{name}", name not in cols, [f"ALTER TABLE challenges ADD COLUMN {name} {ddl}"])
+        cols = self.columns("events")
+        for name, ddl in (("paused_at", "DATETIME"),
+                          ("paused_seconds", "INTEGER NOT NULL DEFAULT 0"),
+                          ("duration_minutes", "INTEGER"),
+                          ("ending_soon_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+                          ("ending_soon_minutes", "INTEGER"),
+                          ("ending_soon_message", "TEXT"),
+                          ("ending_soon_message_az", "TEXT"),
+                          ("scoreboard_visible", "BOOLEAN NOT NULL DEFAULT 1"),
+                          ("kind", "VARCHAR(8) NOT NULL DEFAULT 'ctf'"),
+                          ("quiz_one_by_one", "BOOLEAN NOT NULL DEFAULT 0"),
+                          ("quiz_attempts", "INTEGER NOT NULL DEFAULT 1")):
+            self.run(f"events.{name}", name not in cols, [f"ALTER TABLE events ADD COLUMN {name} {ddl}"])
 
     def m003_challenges(self) -> None:
         """Hints, multiple/case-insensitive flags, AZ translations, TEST accounts."""

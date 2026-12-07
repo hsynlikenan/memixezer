@@ -1,0 +1,76 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_pager.html" import pager %}
+{% block admin_title %}{{ t("Answers") }}{% endblock %}
+{% block admin_content %}
+<p class="muted">{{ t("{n} answers waiting for review.", n=pending) }}</p>
+
+<form class="filters answer-filters" method="get" action="{{ url_for('admin.answers') }}">
+  <label class="filters__group">{{ t("Challenge") }}
+    <select class="select" name="challenge_id">
+      <option value="">{{ t("All challenges") }}</option>
+      {% for c in challenges %}<option value="{{ c.id }}" {{ 'selected' if c.id == filters.challenge_id }}>{{ c.title }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="filters__group">{{ t("User") }}
+    <input class="input" type="text" name="user" value="{{ filters.user }}" maxlength="64">
+  </label>
+  <label class="filters__group">{{ t("Status") }}
+    <select class="select" name="status">
+      <option value="">{{ t("All statuses") }}</option>
+      {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == filters.status }}>{{ t(s|capitalize) }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="btn btn--outline btn--sm">{{ t("Apply") }}</button>
+  <a class="filters__reset" href="{{ url_for('admin.answers') }}">{{ t("Reset") }}</a>
+</form>
+
+<div class="answer-list">
+{% for a in page.items %}
+  <article class="panel answer-card answer-card--{{ a.status }}" id="answer-{{ a.id }}">
+    <header class="answer-card__head">
+      <span>#{{ a.id }} · <code>{{ a.user.username if a.user else '—' }}</code> → <strong>{{ a.challenge.title if a.challenge else '—' }}</strong></span>
+      <span class="badge {{ 'badge--ok' if a.status == 'approved' else ('badge--bad' if a.status == 'rejected' else '') }}">{{ t(a.status|capitalize) }}</span>
+    </header>
+    <p class="muted answer-card__when">{{ t("Sent (UTC)") }}: {{ a.created_at.strftime('%Y-%m-%d %H:%M:%S') }}{% if a.event %} · {{ a.event.title }}{% endif %}</p>
+    {% if a.writeup %}<pre class="answer-card__writeup">{{ a.writeup }}</pre>{% else %}<p class="muted">{{ t("No write-up.") }}</p>{% endif %}
+    {% if a.files %}
+    <ul class="file-list answer-card__files">
+      {% for f in a.files %}
+      <li class="file-list__item">
+        {% if f.ext in image_types %}<a href="{{ url_for('admin.answer_file_view', file_id=f.id) }}" target="_blank" rel="noopener"><img class="answer-thumb" src="{{ url_for('admin.answer_file_view', file_id=f.id) }}" alt="{{ f.original_name }}" loading="lazy"></a>{% endif %}
+        <span class="file-list__name">{{ f.original_name }}</span>
+        <span class="file-list__size">{{ human_size(f.size) }}</span>
+        {% if f.ext in preview_types %}<a class="btn btn--ghost btn--sm" href="{{ url_for('admin.answer_file_view', file_id=f.id) }}" target="_blank" rel="noopener">{{ t("Preview") }}</a>{% endif %}
+        <a class="btn btn--outline btn--sm" href="{{ url_for('challenges.answer_file', file_id=f.id) }}">{{ t("Download") }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if a.status == 'pending' %}
+    <div class="answer-card__actions">
+      <form method="post" action="{{ url_for('admin.answer_approve', answer_id=a.id) }}" class="answer-review">
+        {{ form.csrf_token }}<input type="hidden" name="next" value="{{ request.full_path }}">
+        <label>{{ t("Points") }} <input class="input input--sm" type="number" name="points" min="0" max="10000" value="{{ a.challenge.points if a.challenge else 0 }}"></label>
+        <label>{{ t("Comment (optional)") }} <textarea class="input answer-review__comment" name="comment" rows="2" maxlength="2000"></textarea></label>
+        <button type="submit" class="btn btn--gold btn--sm">{{ t("Approve") }}</button>
+      </form>
+      <form method="post" action="{{ url_for('admin.answer_reject', answer_id=a.id) }}" class="answer-review">
+        {{ form.csrf_token }}<input type="hidden" name="next" value="{{ request.full_path }}">
+        <label>{{ t("Comment (optional)") }} <textarea class="input answer-review__comment" name="comment" rows="2" maxlength="2000"></textarea></label>
+        <button type="submit" class="btn btn--danger btn--sm">{{ t("Reject") }}</button>
+      </form>
+    </div>
+    {% else %}
+    <p class="answer-card__review">
+      {{ t("Reviewed by {name}", name=(a.reviewer.username if a.reviewer else '—')) }}{% if a.reviewed_at %} · {{ a.reviewed_at.strftime('%Y-%m-%d %H:%M') }}{% endif %}
+      {% if a.status == 'approved' %} · {{ t("{points} points", points=a.points or 0) }}{% endif %}
+    </p>
+    {% if a.comment %}<pre class="answer-card__writeup">{{ a.comment }}</pre>{% endif %}
+    {% endif %}
+  </article>
+{% else %}
+  <p class="empty">{{ t("No answers match these filters.") }}</p>
+{% endfor %}
+</div>
+{{ pager(page, 'admin.answers', args) }}
+{% endblock %}

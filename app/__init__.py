@@ -50,6 +50,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     from .blueprints.auth import bp as auth_bp
     from .blueprints.challenges import bp as challenges_bp
     from .blueprints.main import bp as main_bp
+    from .blueprints.quiz import bp as quiz_bp
     from .blueprints.scoreboard import bp as scoreboard_bp
     from .cli import register_cli
 
@@ -58,6 +59,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(challenges_bp)
     app.register_blueprint(scoreboard_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(quiz_bp)
     register_cli(app)
     from . import i18n
     i18n.init_app(app)
@@ -83,7 +85,18 @@ def create_app(test_config: dict | None = None) -> Flask:
                     db.session.rollback()
                     cache["ev"] = None
             return cache["ev"]
-        return {"app_name": name, "logo_parts": logo_parts, "active_event": active_event}
+        def event_banner():  # status-only: competitors never get times
+            if "banner" not in cache:
+                try:
+                    from .i18n import current_lang
+                    from .services.events import public_state
+                    cache["banner"] = public_state(current_lang())
+                except Exception:
+                    db.session.rollback()
+                    cache["banner"] = {"status": None}
+            return cache["banner"]
+        return {"app_name": name, "logo_parts": logo_parts, "active_event": active_event,
+                "event_banner": event_banner}
 
     @app.before_request
     def _event_tick():

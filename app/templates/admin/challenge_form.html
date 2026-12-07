@@ -18,13 +18,38 @@
       <p class="muted">{{ challenge.extra_flag_count }} other accepted flag{{ '' if challenge.extra_flag_count == 1 else 's' }} stored (hashed, so they can't be shown). Leave the box blank to keep them.</p>
       <div class="field field--check">{{ form.clear_extra_flags() }} {{ form.clear_extra_flags.label }}</div>
       {% endif %}
-      <div class="field field--check">{{ form.case_insensitive() }} {{ form.case_insensitive.label }}</div>
-      <p class="muted">Flags are stored as salted hashes. Changing case sensitivity requires re-entering the flags.</p>
+      <div class="field field--check">{{ form.case_insensitive() }} <label for="case_insensitive">{{ t("Case-insensitive flags (spaces around the flag are always ignored)") }}</label></div>
+      <p class="muted">{{ t("Flags are stored as salted hashes. Changing case sensitivity requires re-entering the flags.") }}</p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="flag_mode">{{ t("Flag mode") }}</label>
+          <select id="flag_mode" name="flag_mode">
+            {% for v, label in form.flag_mode.choices %}<option value="{{ v }}" {{ 'selected' if form.flag_mode.data == v }}>{{ t(label) }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="answer_type">{{ t("Answer type") }}</label>
+          <select id="answer_type" name="answer_type">
+            {% for v, label in form.answer_type.choices %}<option value="{{ v }}" {{ 'selected' if form.answer_type.data == v }}>{{ t(label) }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
     </fieldset>
 
     {{ field(form.hint) }}
-    {{ field(form.file) }}
-    {% if challenge and challenge.file_name %}<p class="muted">Current file: <code>{{ challenge.file_name }}</code>. Upload a new one to replace it.</p>{% endif %}
+
+    <fieldset class="check-list">
+      <legend>{{ t("Files") }}</legend>
+      <div class="field">
+        <label for="files">{{ t("Add files") }}</label>
+        <input type="file" id="files" name="files" multiple accept="{{ file_accept }}">
+        {% for e in form.file.errors %}<p class="err">{{ t(e) }}</p>{% endfor %}
+        <p class="muted">{{ t("Up to {n} files, {mb} MB each. Allowed: {exts}.", n=max_files, mb=file_max_mb, exts=file_exts) }}</p>
+      </div>
+      {% if challenge and (challenge.files or challenge.file_name) %}
+      <p class="muted">{{ t("Current files are listed below the form.") }}</p>
+      {% endif %}
+    </fieldset>
 
     <fieldset class="check-list">
       <legend>{{ t("Azerbaijani translation (optional)") }}</legend>
@@ -49,4 +74,63 @@
     <div class="form-actions"><button type="submit" class="btn btn--gold">{{ t("Save changes") if challenge else t("Create challenge") }}</button><a class="btn btn--ghost" href="{{ url_for('admin.challenges') }}">{{ t("Cancel") }}</a></div>
   </form>
 </div>
+
+{% if challenge %}
+<div class="panel" id="flags">
+  <h2>{{ t("Flags") }} <span class="muted">({{ challenge.flag_count }} · {{ t("mode") }}: {{ t("all") if challenge.flag_mode == 'all' else t("any") }})</span></h2>
+  <p class="muted">{{ t("Values are hashed and cannot be shown. Replace a flag by typing its new value.") }}</p>
+  <table class="table">
+    <thead><tr><th>#</th><th>{{ t("Replace with") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for i in range(challenge.flag_count) %}
+      <tr>
+        <td>{{ i + 1 }}</td>
+        <td>
+          <form method="post" class="inline-form" action="{{ url_for('admin.challenge_flag_replace', challenge_id=challenge.id, index=i) }}">
+            {{ csrf_form.csrf_token }}
+            <input type="text" name="value" maxlength="200" autocomplete="off" required aria-label="{{ t('New value for flag {n}', n=i + 1) }}">
+            <button type="submit" class="btn btn--outline btn--sm">{{ t("Save") }}</button>
+          </form>
+        </td>
+        <td>
+          {% if challenge.flag_count > 1 %}
+          <form method="post" class="inline-form" action="{{ url_for('admin.challenge_flag_delete', challenge_id=challenge.id, index=i) }}">
+            {{ csrf_form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Delete") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" class="inline-form" action="{{ url_for('admin.challenge_flag_add', challenge_id=challenge.id) }}">
+    {{ csrf_form.csrf_token }}
+    <label for="new_flag">{{ t("Add flag") }}</label>
+    <input type="text" id="new_flag" name="value" maxlength="200" autocomplete="off" required>
+    <button type="submit" class="btn btn--gold btn--sm">{{ t("Add") }}</button>
+  </form>
+</div>
+
+<div class="panel" id="files-list">
+  <h2>{{ t("Files") }}</h2>
+  {% if challenge.files or challenge.file_name %}
+  <table class="table">
+    <thead><tr><th>{{ t("Name") }}</th><th>{{ t("Size") }}</th><th></th></tr></thead>
+    <tbody>
+    {% if challenge.file_name %}
+      <tr><td><code>{{ challenge.file_name }}</code></td><td>—</td>
+        <td><form method="post" action="{{ url_for('admin.challenge_legacy_file_delete', challenge_id=challenge.id) }}">{{ csrf_form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Delete") }}</button></form></td></tr>
+    {% endif %}
+    {% for f in challenge.files %}
+      <tr>
+        <td><a href="{{ url_for('challenges.file_download', challenge_id=challenge.id, file_id=f.id) }}"><code>{{ f.original_name }}</code></a></td>
+        <td>{{ human_size(f.size) }}</td>
+        <td><form method="post" action="{{ url_for('admin.challenge_file_delete', challenge_id=challenge.id, file_id=f.id) }}">{{ csrf_form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Delete") }}</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">{{ t("No files yet.") }}</p>{% endif %}
+</div>
+{% endif %}
 {% endblock %}

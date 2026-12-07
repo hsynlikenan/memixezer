@@ -1,0 +1,44 @@
+{% extends "admin/_layout.html" %}
+{% block admin_title %}{{ t("Attempt") }} · {{ att.user.username }} · {{ ev.title }}{% endblock %}
+{% block admin_content %}
+<p class="form-actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('admin.quiz_results', event_id=ev.id) }}">← {{ t("Results") }}</a></p>
+<p class="muted">{{ t("Attempt") }} {{ att.number }} ·
+  {% if att.submitted_at %}{{ t("Submitted (UTC)") }}: {{ att.submitted_at.strftime('%Y-%m-%d %H:%M:%S') }} · {{ t("Score") }}: <strong>{{ att.score or 0 }}</strong>{% else %}{{ t("In progress") }}{% endif %}</p>
+<div class="answer-list">
+{% for q, a, val in rows %}
+  <article class="panel answer-card" id="a{{ a.id if a else 'q' ~ q.id }}">
+    <header class="answer-card__head">
+      <span><strong>{{ t("Q{n}", n=loop.index) }}</strong> · {{ t(labels[q.qtype]) }} · {{ t("{points} points", points=q.points) }}</span>
+      {% if a and a.is_correct is sameas true %}<span class="badge badge--ok">{{ t("Correct") }}</span>
+      {% elif a and a.is_correct is sameas false %}<span class="badge badge--bad">{{ t("Wrong") }}</span>
+      {% elif att.submitted_at and not q.auto_graded %}<span class="badge">{{ t("Not graded") }}</span>{% endif %}
+    </header>
+    <p>{{ q.text }}</p>
+    {% if q.qtype in ('single', 'multi') %}
+    {% set right = q.correct_list() %}
+    <ul class="quiz-builder__options">
+      {% for o in q.option_list() %}<li class="{{ 'is-correct' if loop.index0 in right }}">{{ '☑' if loop.index0 in val else '☐' }} {{ o }}{% if loop.index0 in right %} ✓{% endif %}</li>{% endfor %}
+    </ul>
+    {% elif q.qtype == 'file' %}
+    {% if a and a.stored_name %}
+    <p class="file-list__item"><span class="file-list__name">{{ a.original_name }}</span>
+      {% if (a.original_name or '').rsplit('.', 1)[-1]|lower in preview_types %}<a class="btn btn--ghost btn--sm" href="{{ url_for('admin.quiz_answer_file', answer_id=a.id, view=1) }}" target="_blank" rel="noopener">{{ t("Preview") }}</a>{% endif %}
+      <a class="btn btn--outline btn--sm" href="{{ url_for('admin.quiz_answer_file', answer_id=a.id) }}">{{ t("Download") }}</a></p>
+    {% else %}<p class="muted">{{ t("No answer.") }}</p>{% endif %}
+    {% else %}
+    {% if val %}<pre class="answer-card__writeup">{{ val }}</pre>{% else %}<p class="muted">{{ t("No answer.") }}</p>{% endif %}
+    {% if q.qtype == 'short' %}<p class="muted">{{ t("Accepted answers") }}: {% for c in q.correct_list() %}<code>{{ c }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% endif %}
+    {% if a and a.hint_used %}<p class="muted">{{ t("Hint used") }}</p>{% endif %}
+    {% if a and att.submitted_at %}
+    <form method="post" action="{{ url_for('admin.quiz_grade', answer_id=a.id) }}" class="answer-review">
+      {{ form.csrf_token }}
+      <label>{{ t("Points") }} <input class="input input--sm" type="number" name="points" min="{{ -(q.negative_points or 0) }}" max="{{ q.points }}" value="{{ a.points if a.points is not none else '' }}"></label>
+      <label>{{ t("Comment (optional)") }} <textarea class="input answer-review__comment" name="comment" rows="2" maxlength="2000">{{ a.comment or '' }}</textarea></label>
+      <button type="submit" class="btn btn--gold btn--sm">{{ t("Save grade") }}</button>
+    </form>
+    {% endif %}
+  </article>
+{% endfor %}
+</div>
+{% endblock %}

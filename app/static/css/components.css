@@ -43,8 +43,12 @@
 .event-banner { background: var(--navy); color: var(--white); font-size: 14px; }
 .event-banner__inner { display: flex; flex-wrap: nowrap; gap: 8px 16px; min-height: 44px; justify-content: space-between; align-items: center; padding-top: 10px; padding-bottom: 10px; }
 .event-banner__title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.event-banner__time { flex: none; white-space: nowrap; }
-.event-banner__time strong { font-variant-numeric: tabular-nums; }
+.event-banner__state { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+.event-banner__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.event-banner--running .event-banner__dot { background: var(--ok); }
+.event-banner--finished { background: var(--navy-deep); }
+.event-banner__soon { background: var(--red); color: var(--white); text-align: center; font-weight: 600; padding: 8px var(--pad-x); }
+.event-banner__soon.is-hidden, .event-banner[hidden] { display: none; }
 
 /* ---------- Flashes ---------- */
 .flashes { position: fixed; top: calc(var(--nav-h) + 12px); right: var(--pad-x); z-index: 90; display: grid; gap: 8px; max-width: min(380px, calc(100vw - 2 * var(--pad-x))); }
@@ -52,6 +56,7 @@
 .flash.is-leaving { opacity: 0; }
 .flash--error, .flash--danger { border-left-color: var(--red); }
 .flash--success { border-left-color: var(--ok); }
+.flash--info { border-left-color: var(--navy, #1f3a68); }
 .flash button { background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; min-width: 44px; min-height: 44px; }
 
 /* ---------- Sections ---------- */
