@@ -80,7 +80,28 @@ class _Migrator:
             self.m003_challenges()
             self.m005_features()
             self.m004_accounts()
+            self.m006_answer_pending_unique()
         return self.applied
+
+    def m006_answer_pending_unique(self) -> None:
+        """H2: at most one PENDING answer per (event, user, challenge), enforced by the database.
+
+        Partial expression index; COALESCE because SQLite treats NULLs as distinct in UNIQUE.
+        If the database already holds duplicates, nothing is deleted: the index is skipped with a
+        warning so an admin can review them first (the app-level check still applies).
+        """
+        if "answer_submissions" not in self.tables() or "uq_answer_pending" in self.indexes("answer_submissions"):
+            return
+        dupes = self.conn.execute(text(
+            "SELECT count(*) FROM (SELECT 1 FROM answer_submissions WHERE status='pending' "
+            "GROUP BY COALESCE(event_id, 0), user_id, challenge_id HAVING count(*) > 1)")).scalar()
+        if dupes:
+            self.app.logger.warning("uq_answer_pending NOT created: %s duplicate pending answer group(s); "
+                                    "review them in the admin panel, then restart.", dupes)
+            return
+        self.run("answer_submissions.uq_answer_pending", True, [
+            "CREATE UNIQUE INDEX uq_answer_pending ON answer_submissions "
+            "(COALESCE(event_id, 0), user_id, challenge_id) WHERE status = 'pending'"])
 
     def m004_accounts(self) -> None:
         """Rename non-admin accounts to user1..userN (by id) and top up to ACCOUNT_TARGET accounts.

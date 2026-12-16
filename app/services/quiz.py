@@ -17,6 +17,7 @@ import io
 import json
 
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import QuizAnswer, QuizAttempt, QuizQuestion, User, utcnow
@@ -50,17 +51,40 @@ def start_attempt(ev, user_id: int) -> QuizAttempt | None:
         QuizAttempt.event_id == ev.id, QuizAttempt.user_id == user_id)) or 0) + 1
     att = QuizAttempt(event_id=ev.id, user_id=user_id, number=number)
     db.session.add(att)
-    db.session.flush()
+    try:
+        db.session.flush()
+    except IntegrityError:
+        # A parallel request created this attempt number first (uq_quiz_attempt): use its attempt.
+        db.session.rollback()
+        return open_attempt(ev, user_id)
     return att
+
+
+def still_open(att: QuizAttempt) -> bool:
+    """Re-check, under SQLite's write lock, that the attempt was not submitted meanwhile.
+
+    The no-op conditional UPDATE takes the write lock and matches only while submitted_at is NULL,
+    so a hint/upload/save cannot change an attempt that a parallel "Submit all" already graded."""
+    res = db.session.execute(update(QuizAttempt).where(
+        QuizAttempt.id == att.id, QuizAttempt.submitted_at.is_(None)).values(submitted_at=None)
+        .execution_options(synchronize_session=False))
+    return res.rowcount == 1
 
 
 def answer_for(att: QuizAttempt, q: QuizQuestion, create: bool = True) -> QuizAnswer | None:
     a = db.session.scalar(select(QuizAnswer).where(QuizAnswer.attempt_id == att.id,
                                                    QuizAnswer.question_id == q.id))
     if a is None and create:
-        a = QuizAnswer(attempt_id=att.id, question_id=q.id, value="")
+        att_id = att.id
+        a = QuizAnswer(attempt_id=att_id, question_id=q.id, value="")
         db.session.add(a)
-        db.session.flush()
+        try:
+            db.session.flush()
+        except IntegrityError:
+            # A parallel request inserted this answer row first (uq_quiz_answer): load that row.
+            db.session.rollback()
+            a = db.session.scalar(select(QuizAnswer).where(QuizAnswer.attempt_id == att_id,
+                                                           QuizAnswer.question_id == q.id))
     return a
 
 

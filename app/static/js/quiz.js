@@ -18,8 +18,25 @@
       method: "POST", body: body, credentials: "same-origin",
       headers: { "X-CSRFToken": csrf, "Accept": "application/json" }
     }).then(function (r) {
-      return r.json().catch(function () { return { ok: false, message: t("Something went wrong. Try again.") }; });
+      return r.json().catch(function () { return { ok: false, message: t("Something went wrong. Try again.") }; })
+        .then(function (d) {
+          d = d || {};
+          d.status = r.status;
+          if (r.status === 429) {
+            d.ok = false;
+            d.wait = cooldown.retryAfter ? cooldown.retryAfter(r, d) : 10;
+            if (!d.message) d.message = t("Please wait {n} seconds before submitting again.", { n: d.wait });
+          }
+          return d;
+        });
     }).catch(function () { return { ok: false, message: t("Network error. Try again.") }; });
+  }
+
+  // One hint / one upload per cooldown window (enforced by the server): after a request, or when
+  // the server says to wait, lock every control of that kind with a live countdown.
+  var cooldown = window.ctfCooldown || function () {};
+  function coolAll(selector, secs) {
+    form.querySelectorAll(selector).forEach(function (el) { cooldown(el, secs); });
   }
 
   function status(qid, msg, bad) {
@@ -96,7 +113,9 @@
       post(input.getAttribute("data-upload-url"), body).then(function (d) {
         input.disabled = false;
         input.value = "";
+        if (d.wait) coolAll(".quiz-file__input", d.wait);
         if (!d.ok) { status(qid, d.message || t("Upload failed."), true); return; }
+        coolAll(".quiz-file__input");
         status(qid, t("Saved"));
         var cur = form.querySelector('[data-file-for="' + qid + '"]');
         if (cur) {
@@ -118,7 +137,12 @@
       if (ask && !window.confirm(ask)) return;
       btn.disabled = true;
       post(btn.getAttribute("data-hint-url"), new FormData()).then(function (d) {
-        if (!d.ok) { btn.disabled = false; window.alert(d.message || t("Something went wrong. Try again.")); return; }
+        if (!d.ok) {
+          btn.disabled = false;
+          if (d.wait) coolAll(".quiz-hint__btn", d.wait);
+          window.alert(d.message || t("Something went wrong. Try again."));
+          return;
+        }
         var p = document.createElement("p");
         p.className = "notice quiz-hint__text";
         var s = document.createElement("strong");
@@ -126,6 +150,7 @@
         p.appendChild(s);
         p.appendChild(document.createTextNode(" " + d.hint));
         btn.parentNode.replaceChild(p, btn);
+        coolAll(".quiz-hint__btn");
       });
     });
   });

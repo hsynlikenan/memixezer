@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from ..extensions import client_ip, db, limiter
 from ..forms import ProfileForm
 from ..models import User, audit, utcnow
+from ..ratelimit import blocked, cooldown, hit, ip_key, refund
 from ..services.users import USER_NUM_RE
 from ..security import burn_password_check, hash_password, is_safe_next, password_problems, verify_password
 
@@ -50,7 +51,12 @@ def _user_limit():
 
 
 def _user_key():
-    return "u:" + request.form.get("username", "").strip().lower()[:64]
+    # Username AND client IP: a stranger hammering "user7" from elsewhere must not lock user7 out (M1).
+    return "u:" + request.form.get("username", "").strip().lower()[:64] + "|" + client_ip()
+
+
+def _login_page():
+    return render_template("auth/login.html", form=LoginForm())
 
 
 @bp.route("/login", methods=["GET", "POST"])
@@ -60,6 +66,11 @@ def login():
     if current_user.is_authenticated:
         return redirect(url_for("main.index"))
     form = LoginForm()
+    if request.method == "POST":
+        # Anonymous form: one attempt per 10 s per client IP (atomic, shared by all workers).
+        wait = hit(ip_key("login"))
+        if wait:
+            return blocked(wait, _login_page)
     if form.validate_on_submit():
         username = form.username.data.strip().lower()
         user = db.session.scalar(db.select(User).where(User.username == username))
@@ -69,6 +80,7 @@ def login():
         else:
             ok = verify_password(user.password_hash, form.password.data) and user.is_enabled
         if ok:
+            refund(ip_key("login"))  # people sharing one NAT/campus IP are not slowed by a success
             session.clear()
             login_user(user)
             user.reset_display_name()  # a nickname from an earlier (expired) session never carries over
@@ -97,8 +109,17 @@ def logout():
     return redirect(url_for("auth.login"))
 
 
+def _change_password_page():
+    return render_template("auth/change_password.html", form=ChangePasswordForm(),
+                           forced=current_user.must_change_password,
+                           min_length=current_app.config["MIN_PASSWORD_LENGTH"])
+
+
 @bp.route("/change-password", methods=["GET", "POST"])
 @login_required
+@limiter.limit("10 per hour", methods=["POST"], scope="change-password",
+               key_func=lambda: f"cp:{current_user.get_id()}")  # L1: caps guessing of the current password
+@cooldown("password", html=_change_password_page)
 def change_password():
     form = ChangePasswordForm()
     if form.validate_on_submit():
@@ -143,8 +164,14 @@ def display_name_problem(user: User, name: str) -> str | None:
     return t("That name is already taken.") if clash else None
 
 
+def _profile_page():
+    user = current_user._get_current_object()
+    return render_template("auth/profile.html", form=ProfileForm(), user=user)
+
+
 @bp.route("/profile", methods=["GET", "POST"])
 @login_required
+@cooldown("profile", html=_profile_page)
 def profile():
     user = current_user._get_current_object()
     form = ProfileForm(data={"display_name": user.display_name})

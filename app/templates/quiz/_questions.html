@@ -43,7 +43,7 @@
           {% else %}<span class="muted">{{ t("No file uploaded yet.") }}</span>{% endif %}
         </p>
         {% if can_edit %}
-        <input class="input quiz-file__input" type="file" name="file{{ q.id }}" data-upload-url="{{ url_for('quiz.upload', question_id=q.id) }}"
+        <input class="input quiz-file__input" type="file" data-cooldown="{{ cooldown_remaining('quiz-upload') }}" name="file{{ q.id }}" data-upload-url="{{ url_for('quiz.upload', question_id=q.id) }}"
                aria-label="{{ t('Choose a file') }}">
         <p class="muted quiz-file__help">{{ t("Allowed: {types}. Up to {mb} MB. Choosing a new file replaces the old one.", types=file_types, mb=file_mb) }}</p>
         {% else %}
@@ -57,7 +57,7 @@
       {% if a and a.hint_used %}
         <p class="notice quiz-hint__text"><strong>{{ t("Hint:") }}</strong> {{ q.hint }}</p>
       {% elif can_edit %}
-        <button type="button" class="btn btn--ghost btn--sm quiz-hint__btn" data-hint-url="{{ url_for('quiz.hint', question_id=q.id) }}"
+        <button type="button" class="btn btn--ghost btn--sm quiz-hint__btn" data-cooldown="{{ cooldown_remaining('quiz-hint') }}" data-hint-url="{{ url_for('quiz.hint', question_id=q.id) }}"
                 data-ask="{{ t('Reveal the hint? {n} points will be taken off this question if you answer it correctly.', n=q.hint_penalty) if q.hint_penalty else t('Reveal the hint?') }}">
           {{ t("Show hint") }}{% if q.hint_penalty %} (−{{ q.hint_penalty }}){% endif %}
         </button>

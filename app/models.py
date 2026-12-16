@@ -572,3 +572,15 @@ class Announcement(db.Model):
     published_on = db.Column(db.Date, nullable=False, default=lambda: utcnow().date())
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+class RateLimit(db.Model):
+    """Server-side submit cooldown: when each key last did a rate-limited action (unix seconds).
+
+    Keys look like "u:<user_id>:<scope>" or "ip:<address>:<scope>". Written only by app/ratelimit.py
+    with one atomic upsert, so concurrent requests (several workers, threads) cannot both pass.
+    """
+    __tablename__ = "rate_limits"
+
+    key = db.Column(db.String(160), primary_key=True)
+    last_at = db.Column(db.Float, nullable=False)

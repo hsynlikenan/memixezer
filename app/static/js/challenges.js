@@ -298,6 +298,15 @@
   }
   dialog.addEventListener("animationend", function () { dialog.classList.remove("shake"); });
 
+  // One submission per cooldown window (enforced by the server): show the countdown on the button.
+  // When it ends, the button only comes back if the event is open (and, for flags, not solved).
+  var cd = window.ctfCooldown || function () {};
+  function cooldownBtn(btn, secs) { if (btn) cd(btn, secs); }
+  if (mSubmit) mSubmit.ctfCanEnable = function () {
+    return eventOpen && !(current && current.classList.contains("is-solved"));
+  };
+  if (mAnswerSubmit) mAnswerSubmit.ctfCanEnable = function () { return eventOpen; };
+
   mForm.addEventListener("submit", function (e) {
     e.preventDefault();
     if (!current) return;
@@ -317,7 +326,10 @@
       headers: { "X-CSRFToken": csrf, "Accept": "application/json" }
     })
       .then(function (r) {
-        if (r.status === 429) throw { message: t("Too many attempts. Wait a minute and try again.") };
+        if (r.status === 429) return r.json().catch(function () { return {}; }).then(function (d) {
+          var wait = cd.retryAfter ? cd.retryAfter(r, d) : 10;
+          throw { message: d.message || t("Please wait {n} seconds before submitting again.", { n: wait }), wait: wait };
+        });
         if (r.status === 403) return r.json().then(function (d) { throw { message: d.message }; });
         if (r.status === 400) throw { message: t("Your session expired. Refresh the page and try again.") };
         if (!r.ok) throw { message: t("Something went wrong (HTTP {status}).", { status: r.status }) };
@@ -329,6 +341,7 @@
           setResult(d.message, "is-ok");
           showProgress(d.progress, d.total);
           if (mSubmit) mSubmit.disabled = false;
+          cooldownBtn(mSubmit);
           mFlag.value = "";
           mFlag.focus();
         } else if (d.correct) {
@@ -340,6 +353,7 @@
           setResult(d.message || t("Incorrect flag."), "is-bad");
           shake();
           if (mSubmit) mSubmit.disabled = false;
+          cooldownBtn(mSubmit);
           mFlag.select();
         }
       })
@@ -348,6 +362,7 @@
         setResult((err && err.message) || t("Network error. Try again."), "is-bad");
         shake();
         if (mSubmit) mSubmit.disabled = false;
+        if (err && err.wait) cooldownBtn(mSubmit, err.wait);
       });
   });
   if (mAnswerForm) mAnswerForm.addEventListener("submit", function (e) {
@@ -370,7 +385,10 @@
       headers: { "X-CSRFToken": csrf, "Accept": "application/json" }
     })
       .then(function (r) {
-        if (r.status === 429) throw { message: t("Too many attempts. Wait a minute and try again.") };
+        if (r.status === 429) return r.json().catch(function () { return {}; }).then(function (d) {
+          var wait = cd.retryAfter ? cd.retryAfter(r, d) : 10;
+          throw { message: d.message || t("Please wait {n} seconds before submitting again.", { n: wait }), wait: wait };
+        });
         if (r.status === 413) throw { message: t("The files are too large.") };
         return r.json().catch(function () { return {}; }).then(function (d) {
           if (r.status === 400 && !d.message) throw { message: t("Your session expired. Refresh the page and try again.") };
@@ -382,6 +400,7 @@
         if (card !== current) return;
         mAnswerForm.reset();
         if (mAnswerSubmit) mAnswerSubmit.disabled = false;
+        cooldownBtn(mAnswerSubmit);
         setAnswerResult(d.message || t("Answer sent. An admin will review it."), "is-ok");
         loadAnswers(card, requestSeq);
       })
@@ -389,6 +408,7 @@
         if (card !== current) return;
         setAnswerResult((err && err.message) || t("Network error. Try again."), "is-bad");
         if (mAnswerSubmit) mAnswerSubmit.disabled = false;
+        if (err && err.wait) cooldownBtn(mAnswerSubmit, err.wait);
       });
   });
   // Event status changes arrive from event-status.js (light polling). When the event is not

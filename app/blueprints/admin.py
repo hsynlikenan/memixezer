@@ -1096,6 +1096,7 @@ def quiz_answer_file(answer_id: int):
                      download_name=a.original_name or "answer.bin")
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Cache-Control"] = "private, no-store"
+    _preview_csp(resp)
     return resp
 
 
@@ -1267,6 +1268,21 @@ def submissions():
 
 # ---- manual answers (write-ups and files) ----------------------------------------------------
 
+def _preview_csp(resp):
+    """Lock down a player-uploaded file served from our origin (L4).
+
+    Images get a script-free sandbox. PDFs cannot be sandboxed (Chrome then refuses to render them),
+    so they get a policy that forbids scripts, forms and framing."""
+    if resp.mimetype.startswith("image/"):
+        resp.headers["Content-Security-Policy"] = ("default-src 'none'; img-src 'self'; "
+                                                   "style-src 'unsafe-inline'; sandbox")
+    else:
+        resp.headers["Content-Security-Policy"] = ("default-src 'none'; img-src 'self'; "
+                                                   "style-src 'unsafe-inline'; object-src 'self'; "
+                                                   "form-action 'none'; frame-ancestors 'none'")
+    return resp
+
+
 PREVIEW_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
                 "webp": "image/webp", "pdf": "application/pdf"}
 
@@ -1319,6 +1335,7 @@ def answer_file_view(file_id: int):
     resp = send_file(path, mimetype=mime, as_attachment=False, download_name=f.original_name)
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Cache-Control"] = "private, no-store"
+    _preview_csp(resp)
     return resp
 
 

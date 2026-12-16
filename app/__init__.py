@@ -20,6 +20,10 @@ def _sqlite_pragmas(dbapi_conn, _record):
     if dbapi_conn.__class__.__module__.startswith("sqlite3"):
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA foreign_keys=ON")
+        # Wait (up to 5 s) for a lock instead of failing at once with "database is locked" (M3).
+        cur.execute("PRAGMA busy_timeout=5000")
+        if os.environ.get("SQLITE_WAL") == "1":  # opt-in: WAL is unsafe on network file systems
+            cur.execute("PRAGMA journal_mode=WAL")
         cur.close()
 
 
@@ -40,6 +44,15 @@ def create_app(test_config: dict | None = None) -> Flask:
     os.makedirs(app.instance_path, exist_ok=True)
     if not app.config.get("SQLALCHEMY_DATABASE_URI"):
         app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + (Path(app.instance_path) / "ctf.db").as_posix()
+
+    # H1: behind a reverse proxy remote_addr is the proxy. Trust exactly N X-Forwarded-For hops
+    # (PythonAnywhere: 1), taken from the right, so a client-sent X-Forwarded-For cannot spoof its IP.
+    proxies = int(app.config.get("TRUSTED_PROXY_COUNT") or 0)
+    if proxies > 0:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
+    if not app.config.get("SESSION_COOKIE_SECURE") and not (app.debug or app.testing):
+        app.logger.warning("SESSION_COOKIE_SECURE is off: set SESSION_COOKIE_SECURE=1 when served over HTTPS.")
 
     db.init_app(app)
     csrf.init_app(app)
@@ -95,8 +108,29 @@ def create_app(test_config: dict | None = None) -> Flask:
                     db.session.rollback()
                     cache["banner"] = {"status": None}
             return cache["banner"]
+        def cooldown_remaining(scope):
+            """Seconds the current visitor must still wait before this kind of submit (0 = ready).
+            Only for the live countdown on buttons: the server checks the cooldown on submit."""
+            key = "cd:" + scope
+            if key not in cache:
+                try:
+                    from flask_login import current_user as _cu
+                    from . import ratelimit as _rl
+                    if scope == "login":
+                        cache[key] = _rl.remaining(_rl.ip_key("login"))
+                    elif _cu.is_authenticated:
+                        cache[key] = _rl.remaining(_rl.user_key(scope))
+                    else:
+                        cache[key] = 0
+                except Exception:
+                    db.session.rollback()
+                    cache[key] = 0
+            return cache[key]
+
         return {"app_name": name, "logo_parts": logo_parts, "active_event": active_event,
-                "event_banner": event_banner}
+                "event_banner": event_banner, "cooldown_remaining": cooldown_remaining,
+                "submit_cooldown": app.config.get("SUBMIT_COOLDOWN_SECONDS", 10)
+                if app.config.get("SUBMIT_COOLDOWN_ENABLED", True) else 0}
 
     @app.before_request
     def _event_tick():
@@ -146,6 +180,11 @@ def create_app(test_config: dict | None = None) -> Flask:
         def handler(_err):
             if code == 500:
                 db.session.rollback()
+            if code == 429:
+                from .ratelimit import wants_json
+                if wants_json():  # fetch() callers get JSON they can show; Retry-After is added by Flask-Limiter
+                    from flask import jsonify
+                    return jsonify(ok=False, correct=False, points=0, message=t(messages[429])), 429
             return render_template("errors/error.html", code=code,
                                    message=t(messages.get(code, N_("Something went wrong.")))), code
         return handler
