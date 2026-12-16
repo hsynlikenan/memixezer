@@ -84,7 +84,7 @@
     <form class="flag-form" id="m-form" novalidate>
       <label for="m-flag" class="filters__group">{{ t("Flag") }}</label>
       <input class="input" id="m-flag" name="flag" type="text" autocomplete="off" spellcheck="false" placeholder="flag{…}" maxlength="200" required>
-      <button type="submit" class="btn btn--gold">{{ t("Submit flag") }}</button>
+      <button type="submit" class="btn btn--gold" data-cooldown="{{ cooldown_remaining('flag') }}">{{ t("Submit flag") }}</button>
     </form>
     <p class="flag-result" id="m-result" role="status" aria-live="polite"></p>
     <section class="answer-box" id="m-answer" hidden>
@@ -96,7 +96,7 @@
         <input class="input" id="m-answer-files" name="files" type="file" multiple
                accept="{% for e in config.SUBMISSION_FILE_EXTENSIONS %}.{{ e }}{{ ',' if not loop.last }}{% endfor %}">
         <p class="muted answer-form__types">{{ t("Allowed: {types}", types=config.SUBMISSION_FILE_EXTENSIONS|join(', ')) }}</p>
-        <button type="submit" class="btn btn--gold">{{ t("Send answer") }}</button>
+        <button type="submit" class="btn btn--gold" data-cooldown="{{ cooldown_remaining('answer') }}">{{ t("Send answer") }}</button>
       </form>
       <p class="flag-result" id="m-answer-result" role="status" aria-live="polite"></p>
       <h3 class="answer-box__title" id="m-answers-title" hidden>{{ t("My answers") }}</h3>

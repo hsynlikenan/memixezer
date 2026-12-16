@@ -23,6 +23,9 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = _flag("SESSION_COOKIE_SECURE", False)
+    # Number of reverse proxies in front of the app that append to X-Forwarded-For.
+    # 0 = use the socket peer address (local dev). PythonAnywhere: 1.
+    TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "0"))
     PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
     SESSION_REFRESH_EACH_REQUEST = True
 
@@ -48,9 +51,13 @@ class Config:
 
     # Rate limiting
     RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
-    RATELIMIT_HEADERS_ENABLED = True
+    RATELIMIT_HEADERS_ENABLED = True  # adds Retry-After to Flask-Limiter's 429s (M5)
+    RATELIMIT_HEADER_RETRY_AFTER_VALUE = "delta-seconds"  # seconds, easy for JS to read
     LOGIN_LIMIT_PER_IP = "10/minute"
     LOGIN_LIMIT_PER_USER = "5/minute"
+    # Server-side submit cooldown (app/ratelimit.py), stored in SQLite so it holds across workers.
+    SUBMIT_COOLDOWN_ENABLED = _flag("SUBMIT_COOLDOWN_ENABLED", True)
+    SUBMIT_COOLDOWN_SECONDS = int(os.environ.get("SUBMIT_COOLDOWN_SECONDS", "10"))
 
     # Accounts
     BULK_MAX_USERS = 50

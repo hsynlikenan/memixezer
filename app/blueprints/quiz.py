@@ -13,6 +13,7 @@ from flask_login import current_user, login_required
 
 from .. import uploads
 from ..extensions import db, limiter
+from ..ratelimit import cooldown
 from ..i18n import t
 from ..models import QuizAnswer, QuizQuestion
 from ..services import quiz as quiz_svc
@@ -87,6 +88,7 @@ def index():
 @bp.post("/start")
 @login_required
 @limiter.limit("10 per minute")
+@cooldown("quiz-start")
 def start():
     ev, msg = _live_quiz()
     if msg:
@@ -131,6 +133,9 @@ def save():
         abort(400)
     a = quiz_svc.answer_for(att, q)
     quiz_svc.set_value(q, a, request.form.getlist("value"))
+    if not quiz_svc.still_open(att):
+        db.session.rollback()
+        return _refuse(t("This attempt was already submitted."), 409)
     db.session.commit()
     return jsonify(ok=True, message=t("Saved"), answered=quiz_svc.is_answered(q, a))
 
@@ -138,6 +143,7 @@ def save():
 @bp.post("/hint/<int:question_id>")
 @login_required
 @limiter.limit("30 per minute")
+@cooldown("quiz-hint")
 def hint(question_id: int):
     ev, msg = _live_quiz()
     if msg:
@@ -150,6 +156,9 @@ def hint(question_id: int):
         abort(404)
     a = quiz_svc.answer_for(att, q)
     a.hint_used = True
+    if not quiz_svc.still_open(att):
+        db.session.rollback()
+        return _refuse(t("This attempt was already submitted."), 409)
     db.session.commit()
     return jsonify(ok=True, hint=q.hint, penalty=q.hint_penalty or 0)
 
@@ -157,6 +166,7 @@ def hint(question_id: int):
 @bp.post("/file/<int:question_id>")
 @login_required
 @limiter.limit("20 per minute")
+@cooldown("quiz-upload")
 def upload(question_id: int):
     ev, msg = _live_quiz()
     if msg:
@@ -178,6 +188,10 @@ def upload(question_id: int):
     a = quiz_svc.answer_for(att, q)
     old = a.stored_name
     a.stored_name, a.original_name = saved.stored_name, saved.original_name
+    if not quiz_svc.still_open(att):
+        db.session.rollback()
+        uploads.remove(saved.stored_name)
+        return _refuse(t("This attempt was already submitted."), 409)
     try:
         db.session.commit()
     except Exception:
@@ -209,6 +223,7 @@ def answer_file(answer_id: int):
 @bp.post("/submit")
 @login_required
 @limiter.limit("10 per minute")
+@cooldown("quiz-submit")
 def submit():
     ev, msg = _live_quiz()
     if msg:

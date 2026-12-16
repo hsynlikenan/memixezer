@@ -31,7 +31,7 @@
           <button type="button" class="btn btn--outline btn--sm" id="quiz-next">{{ t("Next") }} →</button>
         </nav>
         <p class="form-actions quiz-form__actions">
-          <button type="submit" class="btn btn--gold" id="quiz-submit">{{ t("Submit answers") }}</button>
+          <button type="submit" class="btn btn--gold" id="quiz-submit" data-cooldown="{{ cooldown_remaining('quiz-submit') }}">{{ t("Submit answers") }}</button>
         </p>
       </form>
     {% elif can_start %}
@@ -41,7 +41,7 @@
         <p class="muted">{{ t("Your answers are saved as you go. Press “Submit answers” when you are done; you cannot change them afterwards.") }}</p>
         <form method="post" action="{{ url_for('quiz.start') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn--gold" id="quiz-begin">{{ t("Start the quiz") if not history else t("Start a new attempt") }}</button>
+          <button type="submit" class="btn btn--gold" id="quiz-begin" data-cooldown="{{ cooldown_remaining('quiz-start') }}">{{ t("Start the quiz") if not history else t("Start a new attempt") }}</button>
         </form>
       </div>
     {% elif not questions %}

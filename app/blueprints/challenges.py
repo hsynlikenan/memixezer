@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .. import uploads
 from ..extensions import client_ip, db, limiter
+from ..ratelimit import cooldown
 from ..models import (CATEGORIES, DIFFICULTIES, AnswerFile, AnswerSubmission, Challenge, ChallengeFile,
                       FlagProgress, Solve, Submission, event_challenges)
 from ..services.events import active_event, current_or_last
@@ -111,6 +112,7 @@ def _found_indexes(ev, challenge_id: int) -> set[int]:
 @bp.post("/<int:challenge_id>/submit")
 @login_required
 @limiter.limit("10 per minute")
+@cooldown("flag")
 def submit(challenge_id: int):
     ev = active_event()
     # Enforced server-side for everyone: points only exist while an event is running.
@@ -223,6 +225,7 @@ def my_answers(challenge_id: int):
 @bp.post("/<int:challenge_id>/answer")
 @login_required
 @limiter.limit("5 per minute")
+@cooldown("answer")
 def answer(challenge_id: int):
     ev = active_event()
     msg = closed_message(ev)
@@ -266,6 +269,11 @@ def answer(challenge_id: int):
     db.session.add(sub)
     try:
         db.session.commit()
+    except IntegrityError:  # H2: lost a race with a parallel request; uq_answer_pending kept one
+        db.session.rollback()
+        for s in saved:
+            uploads.remove(s.stored_name)
+        return jsonify(ok=False, message=t("Your previous answer is still waiting for review.")), 409
     except Exception:
         db.session.rollback()
         for s in saved:

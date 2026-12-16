@@ -30,6 +30,9 @@
 
 /* ---------- Buttons ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 28px; min-height: 48px; font-family: var(--font); font-size: 14px; font-weight: 600; letter-spacing: .02em; border: 1px solid var(--navy); border-radius: var(--radius); background: var(--white); color: var(--navy); cursor: pointer; transition: background var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease); }
+/* Submit cooldown: a locked button counts down ("Wait 7s") in place, digits not jumping. */
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn.is-cooling, .quiz-file__input.is-cooling { font-variant-numeric: tabular-nums; cursor: wait; }
 .btn:hover { background: var(--navy); color: var(--white); }
 .btn--sm { padding: 10px 18px; font-size: 14px; min-height: 44px; }
 .btn--gold, .btn--primary { background: var(--red); border-color: var(--red); color: var(--white); }

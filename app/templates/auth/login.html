@@ -11,7 +11,7 @@
       {{ form.hidden_tag() }}
       {{ field(form.username, "username") }}
       {{ field(form.password, "current-password") }}
-      <button type="submit" class="btn btn--gold">{{ t("Log in") }}</button>
+      <button type="submit" class="btn btn--gold" data-cooldown="{{ cooldown_remaining('login') }}">{{ t("Log in") }}</button>
     </form>
   </div>
 </section>

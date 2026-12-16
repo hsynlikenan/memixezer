@@ -569,5 +569,8 @@
   "{n} pts": "{n} bal",
   "{n} questions · up to {pts} points.": "{n} sual · ən çox {pts} bal.",
   "{n} questions, {p} points in total.": "{n} sual, cəmi {p} bal.",
-  "“{v}” is not an option number between 1 and {n}.": "“{v}” 1 ilə {n} arasında variant nömrəsi deyil."
+  "“{v}” is not an option number between 1 and {n}.": "“{v}” 1 ilə {n} arasında variant nömrəsi deyil.",
+  "Please wait {n} seconds before submitting again.": "Yenidən göndərmək üçün {n} saniyə gözləyin.",
+  "Wait {n}s": "Gözləyin {n} san",
+  "Go back": "Geri qayıt"
 }

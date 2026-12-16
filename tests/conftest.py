@@ -18,6 +18,7 @@ def app(tmp_path):
             "SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'test.db'}",
             "WTF_CSRF_ENABLED": False,
             "RATELIMIT_ENABLED": False,
+            "SUBMIT_COOLDOWN_ENABLED": False,  # tests/test_cooldown.py turns it on explicitly
             "UPLOAD_FOLDER": str(tmp_path / "uploads"),  # never write into the real uploads/
         }
     )

@@ -6,8 +6,8 @@ from flask_wtf.csrf import CSRFProtect
 
 
 def client_ip() -> str:
-    # Uses the direct peer address. If you deploy behind a reverse proxy, wrap the
-    # app in werkzeug's ProxyFix so remote_addr is the real client address.
+    # remote_addr is the real client: when TRUSTED_PROXY_COUNT > 0 the app is wrapped in
+    # ProxyFix, which takes the address from the right of X-Forwarded-For (not spoofable).
     return request.remote_addr or "unknown"
 
 

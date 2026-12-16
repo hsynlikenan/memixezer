@@ -12,7 +12,7 @@
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.display_name) }}
-      <button type="submit" class="btn btn--gold">{{ t("Save") }}</button>
+      <button type="submit" class="btn btn--gold" data-cooldown="{{ cooldown_remaining('profile') }}">{{ t("Save") }}</button>
     </form>
   </div>
 </section>
