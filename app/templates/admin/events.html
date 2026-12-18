@@ -10,7 +10,7 @@
     <tbody>
     {% for e in events %}
       <tr>
-        <td>{{ e.title }}{% if e.is_dry_run %} <span class="badge badge--bad">{{ t("Dry run") }}</span>{% endif %}</td>
+        <td>{{ e.title }}{% if e.is_dry_run %} <span class="badge badge--bad">{{ t("Dry run") }}</span>{% endif %}{% if e.sequential_mode %} <span class="badge">{{ t("Sequential") }}</span>{% endif %}</td>
         {% set st = e.admin_status %}
         <td><span class="badge event-status event-status--{{ st }} {{ 'badge--ok' if st == 'running' else ('badge--bad' if st == 'finished' else '') }}" data-status-for="{{ e.id }}">{{ {'scheduled': t('Scheduled'), 'running': t('Running'), 'paused': t('Paused'), 'finished': t('Finished')}[st] }}</span></td>
         <td class="muted">

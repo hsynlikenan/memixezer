@@ -1,20 +1,36 @@
 {# Quiz questions, shared by the competitor page and the admin preview.
-   Expects: ev, questions, labels. Optional: answers (question_id -> QuizAnswer), editable (bool).
+   Expects: ev, questions, labels. Optional: answers (question_id -> QuizAnswer), editable (bool),
+   hints (question_id -> visible hint rows), locked_items (number-only stubs, sequential mode).
    Never renders correct answers or any time information. #}
 {% set ans = answers or {} %}
 {% set can_edit = editable|default(false) %}
+{% set hint_map = hints|default({}) %}
+{% set locked = locked_items|default([]) %}
+{% set q_total = questions|length + locked|length %}
 <div class="quiz-list" id="quiz-list">
 {% for q in questions %}
   {% set a = ans.get(q.id) %}
   {% set qn = loop.index %}
   <article class="card quiz-q" id="quiz-q{{ q.id }}" data-qid="{{ q.id }}" data-qtype="{{ q.qtype }}">
     <header class="quiz-q__head">
-      <span class="quiz-q__num">{{ t("Question {n} of {total}", n=qn, total=questions|length) }}</span>
+      <span class="quiz-q__num">{{ t("Question {n} of {total}", n=qn, total=q_total) }}</span>
       <span class="badge">{{ t(labels[q.qtype]) if labels and q.qtype in labels else q.qtype }}</span>
       <span class="quiz-q__pts">{{ t("{n} pts", n=q.points) }}{% if q.negative_points %} · {{ t("wrong: −{n}", n=q.negative_points|abs) }}{% endif %}</span>
       <span class="quiz-q__saved muted" data-saved-for="{{ q.id }}" aria-live="polite"></span>
     </header>
     <div class="quiz-q__text">{{ localized(q, 'text') }}</div>
+
+    {% if q.files %}
+    <ul class="file-list quiz-q__files" aria-label="{{ t('Files') }}">
+      {% for f in q.files %}
+      <li class="file-list__item">
+        <span class="file-list__name">{{ f.original_name }}</span>
+        <span class="file-list__size">{{ f.size|human_size }}</span>
+        <a class="btn btn--outline btn--sm" href="{{ url_for('quiz.question_file', question_id=q.id, file_id=f.id) }}" download>{{ t("Download") }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
 
     {% set field = 'q' ~ q.id %}
     {% if q.qtype == 'short' %}
@@ -52,7 +68,25 @@
       </div>
     {% endif %}
 
-    {% if q.hint %}
+    {% set hl = hint_map.get(q.id) %}
+    {% if hl %}
+    <div class="hint-list quiz-hints" data-hints-for="{{ q.id }}">
+      <h3 class="hint-list__title">{{ t("Hints") }}</h3>
+      {% for h in hl %}
+      <div class="hint{{ ' is-open' if h.text is defined }}">
+        <div class="hint__head"><strong>{{ t("Hint {n}", n=h.number) }}</strong>
+          <span class="hint__cost">{{ t("{n} pts", n=h.cost) if h.cost else t("Free") }}</span></div>
+        {% if h.text is defined %}
+          <p class="hint__text">{{ h.text }}</p>
+        {% elif can_edit %}
+          <button type="button" class="btn btn--outline btn--sm hint__unlock" data-cooldown="{{ cooldown_remaining('quiz-hint') }}"
+                  data-hint-url="{{ url_for('quiz.hint_unlock', hint_id=h.id) }}" data-cost="{{ h.cost }}">{{ t("Open hint") }}</button>
+          <p class="hint__msg" role="status"></p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% elif q.hint %}
     <div class="quiz-hint" data-hint-for="{{ q.id }}">
       {% if a and a.hint_used %}
         <p class="notice quiz-hint__text"><strong>{{ t("Hint:") }}</strong> {{ q.hint }}</p>
@@ -68,6 +102,13 @@
     {% endif %}
   </article>
 {% else %}
-  <p class="empty">{{ t("This quiz has no questions yet.") }}</p>
+  {% if not locked %}<p class="empty">{{ t("This quiz has no questions yet.") }}</p>{% endif %}
+{% endfor %}
+{% for it in locked %}
+  <div class="card lock-card lock-card--quiz" aria-disabled="true" title="{{ t('This item is locked. Solve the previous one first.') }}">
+    <span class="lock-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+    <span class="lock-card__num">{{ t("Question {n} of {total}", n=it.number, total=q_total) }}</span>
+    <span class="sr-only">{{ t("Locked") }}</span>
+  </div>
 {% endfor %}
 </div>

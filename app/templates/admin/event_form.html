@@ -1,6 +1,7 @@
 {% extends "admin/_layout.html" %}
 {% from "_macros.html" import field %}
 {% block admin_title %}{{ t('Edit event') if event else t('New event') }}{% endblock %}
+{% block scripts %}{% if event %}<script src="{{ url_for('static', filename='js/admin-hints.js') }}" defer></script>{% endif %}{% endblock %}
 {% block admin_content %}
 <div class="panel">
   <form method="post" novalidate>
@@ -60,4 +61,55 @@
     </div>
   </form>
 </div>
+
+{% if event %}
+<div class="panel" id="order">
+  <div class="panel__head">
+    <h2>{{ t("Challenge order") }}</h2>
+    <form method="post" action="{{ url_for('admin.event_sequential', event_id=event.id) }}" class="seq-toggle">
+      {{ csrf_form.csrf_token }}
+      <input type="hidden" name="enabled" value="{{ '0' if event.sequential_mode else '1' }}">
+      <span class="badge {{ 'badge--ok' if event.sequential_mode else '' }}">{{ t("Sequential mode") }}: {{ t("On") if event.sequential_mode else t("Off") }}</span>
+      <button type="submit" class="btn btn--outline btn--sm" aria-pressed="{{ 'true' if event.sequential_mode else 'false' }}">
+        {{ t("Turn off") if event.sequential_mode else t("Turn on") }}
+      </button>
+    </form>
+  </div>
+  <p class="muted">{{ t("In sequential mode competitors see only the number of a locked item. The next item opens after the previous one is solved (or answered, in a quiz).") }}</p>
+  {% if ordered %}
+  <ol class="order-list">
+    {% for c in ordered %}
+    <li class="order-list__item">
+      <span class="order-list__num">{{ loop.index }}</span>
+      <span class="order-list__title">{{ c.title }}{% if not c.is_visible %} <span class="muted">· {{ t("hidden") }}</span>{% endif %}</span>
+      <span class="order-list__btns">
+        <form method="post" action="{{ url_for('admin.event_order', event_id=event.id) }}">
+          {{ csrf_form.csrf_token }}<input type="hidden" name="challenge_id" value="{{ c.id }}"><input type="hidden" name="direction" value="up">
+          <button type="submit" class="btn btn--ghost btn--sm" {{ 'disabled' if loop.first }} aria-label="{{ t('Move up') }}: {{ c.title }}">↑</button>
+        </form>
+        <form method="post" action="{{ url_for('admin.event_order', event_id=event.id) }}">
+          {{ csrf_form.csrf_token }}<input type="hidden" name="challenge_id" value="{{ c.id }}"><input type="hidden" name="direction" value="down">
+          <button type="submit" class="btn btn--ghost btn--sm" {{ 'disabled' if loop.last }} aria-label="{{ t('Move down') }}: {{ c.title }}">↓</button>
+        </form>
+      </span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% elif event.kind == 'quiz' %}
+  <p class="muted">{{ t("Quiz questions follow the order on the questions page.") }}</p>
+  {% else %}
+  <p class="muted">{{ t("Add challenges to this event to set their order.") }}</p>
+  {% endif %}
+</div>
+
+<div class="panel" id="hint-unlocks">
+  <div class="panel__head">
+    <h2>{{ t("Opened hints") }}</h2>
+    <button type="button" class="btn btn--outline btn--sm" id="hint-unlocks-load"
+            data-url="{{ url_for('admin.event_hint_unlocks', event_id=event.id) }}">{{ t("Show who opened which hint") }}</button>
+  </div>
+  <p class="muted" id="hint-unlocks-msg" aria-live="polite"></p>
+  <div class="table-wrap" id="hint-unlocks-out" hidden></div>
+</div>
+{% endif %}
 {% endblock %}

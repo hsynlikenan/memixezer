@@ -43,6 +43,10 @@ class Config:
                                   "7z", "rar"]
     SUBMISSION_FILE_MAX_MB = int(os.environ.get("SUBMISSION_FILE_MAX_MB", "10"))
     SUBMISSION_MAX_FILES = int(os.environ.get("SUBMISSION_MAX_FILES", "5"))
+    # Files attached to quiz questions by admins (served to participants as attachments only).
+    QUESTION_FILE_EXTENSIONS = ["zip", "gz", "tar", "pdf", "png", "jpg", "txt", "pcap"]
+    QUESTION_FILE_MAX_MB = int(os.environ.get("QUESTION_FILE_MAX_MB", "25"))
+    QUESTION_MAX_FILES = int(os.environ.get("QUESTION_MAX_FILES", "10"))
     # Whole request cap (several files in one form). Per-file limits above are enforced separately.
     MAX_CONTENT_LENGTH = int(os.environ.get("MAX_REQUEST_MB", "60")) * 1024 * 1024
 

@@ -155,6 +155,35 @@
     });
   });
 
+  // ------------------------------------------------- multiple hints (paid, server-recorded)
+  form.querySelectorAll(".hint__unlock").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var cost = parseInt(btn.getAttribute("data-cost"), 10) || 0;
+      var ask = cost > 0 ? t("This hint costs {n} points.", { n: cost }) + "\n" + t("Open it?")
+                         : t("This hint is free. Open it?");
+      if (!window.confirm(ask)) return;
+      var box = btn.closest(".hint");
+      var msg = box ? box.querySelector(".hint__msg") : null;
+      if (msg) msg.textContent = "";
+      btn.disabled = true;
+      post(btn.getAttribute("data-hint-url"), new FormData()).then(function (d) {
+        if (!d.ok) {
+          btn.disabled = false;
+          if (d.wait) coolAll(".hint__unlock", d.wait);
+          if (msg) msg.textContent = d.message || t("Could not open the hint. Try again.");
+          return;
+        }
+        var p = document.createElement("p");
+        p.className = "hint__text";
+        p.textContent = d.hint || "";
+        btn.parentNode.replaceChild(p, btn);
+        if (box) box.classList.add("is-open");
+        if (msg) msg.remove();
+        coolAll(".hint__unlock");
+      });
+    });
+  });
+
   // ------------------------------------------------------- one question at a time
   var nav = document.getElementById("quiz-nav");
   var prev = document.getElementById("quiz-prev");

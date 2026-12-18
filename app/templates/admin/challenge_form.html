@@ -1,5 +1,6 @@
 {% extends "admin/_layout.html" %}
 {% from "_macros.html" import field %}
+{% from "admin/_hints.html" import hints_panel %}
 {% block admin_title %}{{ t('Edit challenge') if challenge else t('New challenge') }}{% endblock %}
 {% block admin_content %}
 <div class="panel">
@@ -42,7 +43,7 @@
       <legend>{{ t("Files") }}</legend>
       <div class="field">
         <label for="files">{{ t("Add files") }}</label>
-        <input type="file" id="files" name="files" multiple accept="{{ file_accept }}">
+        <input type="file" id="files" name="files" multiple accept="{{ file_accept }}" data-max-mb="{{ file_max_mb }}">
         {% for e in form.file.errors %}<p class="err">{{ t(e) }}</p>{% endfor %}
         <p class="muted">{{ t("Up to {n} files, {mb} MB each. Allowed: {exts}.", n=max_files, mb=file_max_mb, exts=file_exts) }}</p>
       </div>
@@ -132,5 +133,7 @@
   </table>
   {% else %}<p class="muted">{{ t("No files yet.") }}</p>{% endif %}
 </div>
+
+{{ hints_panel(challenge, url_for('admin.challenge_hint_add', challenge_id=challenge.id), csrf_form.csrf_token) }}
 {% endif %}
 {% endblock %}

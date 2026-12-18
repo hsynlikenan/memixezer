@@ -81,6 +81,7 @@ class _Migrator:
             self.m005_features()
             self.m004_accounts()
             self.m006_answer_pending_unique()
+            self.m007_sequential_hints()
         return self.applied
 
     def m006_answer_pending_unique(self) -> None:
@@ -102,6 +103,44 @@ class _Migrator:
         self.run("answer_submissions.uq_answer_pending", True, [
             "CREATE UNIQUE INDEX uq_answer_pending ON answer_submissions "
             "(COALESCE(event_id, 0), user_id, challenge_id) WHERE status = 'pending'"])
+
+    def m007_sequential_hints(self) -> None:
+        """Sequential mode, paid hints and question attachments.
+
+        Additive only: two new columns with defaults (the new tables hints, hint_unlocks and
+        question_files come from create_all). Legacy hint text is copied once into the hints table
+        (challenge hints cost 0, quiz hints cost their old hint_penalty); legacy columns stay, so
+        past scores are unchanged.
+        """
+        tables = self.tables()
+        if "events" in tables:
+            self.run("events.sequential_mode", "sequential_mode" not in self.columns("events"), [
+                "ALTER TABLE events ADD COLUMN sequential_mode BOOLEAN NOT NULL DEFAULT 0"])
+        if "event_challenges" in tables and "position" not in self.columns("event_challenges"):
+            self.run("event_challenges.position", True, [
+                "ALTER TABLE event_challenges ADD COLUMN position INTEGER NOT NULL DEFAULT 0",
+                # Backfill the current visible order (category, points, id) inside each event.
+                "UPDATE event_challenges SET position = (SELECT count(*) FROM event_challenges e2 "
+                "JOIN challenges c2 ON c2.id = e2.challenge_id, challenges c "
+                "WHERE c.id = event_challenges.challenge_id AND e2.event_id = event_challenges.event_id "
+                "AND (c2.category, c2.points, c2.id) <= (c.category, c.points, c.id))"])
+        if not {"hints", "settings", "challenges", "quiz_questions"} <= tables:
+            return
+        done = self.conn.execute(text("SELECT 1 FROM settings WHERE key='m007_hints_copied'")).first()
+        if done:
+            return
+        has_legacy = self.conn.execute(text(
+            "SELECT (SELECT count(*) FROM challenges WHERE trim(coalesce(hint,'')) != '') + "
+            "(SELECT count(*) FROM quiz_questions WHERE trim(coalesce(hint,'')) != '')")).scalar()
+        empty = not self.conn.execute(text("SELECT count(*) FROM hints")).scalar()
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.000000")
+        self.run("hints: copied legacy hints", bool(has_legacy and empty), [
+            "INSERT INTO hints (challenge_id, question_id, text, text_az, cost, position, created_at) "
+            f"SELECT id, NULL, hint, NULL, 0, 0, '{now}' FROM challenges WHERE trim(coalesce(hint,'')) != ''",
+            "INSERT INTO hints (challenge_id, question_id, text, text_az, cost, position, created_at) "
+            f"SELECT NULL, id, hint, NULL, max(0, coalesce(hint_penalty, 0)), 0, '{now}' "
+            "FROM quiz_questions WHERE trim(coalesce(hint,'')) != ''"])
+        self.conn.execute(text("INSERT INTO settings (key, value) VALUES ('m007_hints_copied', '1')"))
 
     def m004_accounts(self) -> None:
         """Rename non-admin accounts to user1..userN (by id) and top up to ACCOUNT_TARGET accounts.

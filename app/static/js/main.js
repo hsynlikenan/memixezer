@@ -37,8 +37,27 @@
   });
 
   // Forms with data-confirm ask before submitting
+  // File inputs with data-max-mb: name the oversized file before upload. The server enforces the same limit.
+  document.addEventListener("change", function (e) {
+    var el = e.target;
+    if (!el || el.type !== "file" || !el.hasAttribute("data-max-mb")) return;
+    var mb = parseFloat(el.getAttribute("data-max-mb")) || 0, bad = null;
+    Array.prototype.forEach.call(el.files || [], function (f) { if (!bad && mb && f.size > mb * 1048576) bad = f; });
+    var note = el.parentNode && el.parentNode.querySelector(".file-size-error");
+    if (bad) {
+      var text = t("{name} is too large (max {mb} MB).", { name: bad.name, mb: mb });
+      if (!note) { note = document.createElement("p"); note.className = "file-size-error"; note.setAttribute("role", "alert"); el.parentNode.appendChild(note); }
+      note.textContent = text;
+      el.value = "";
+    } else {
+      if (note) note.remove();
+    }
+  });
+
   document.addEventListener("submit", function (e) {
-    var msg = e.target.getAttribute && e.target.getAttribute("data-confirm");
+    // The clicked button's own data-confirm (e.g. a "Delete" with formaction) wins over the form's.
+    var by = e.submitter && e.submitter.getAttribute && e.submitter.getAttribute("data-confirm");
+    var msg = by || (e.target.getAttribute && e.target.getAttribute("data-confirm"));
     if (msg && !window.confirm(msg)) e.preventDefault();
   });
 

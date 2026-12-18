@@ -21,12 +21,15 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from ..models import (ANSWER_STATUSES, CATEGORIES, DIFFICULTIES, Announcement, AnswerFile, AnswerSubmission, AuditLog,
-                      Challenge, ChallengeFile, Event, FlagProgress, QUESTION_TYPES, QuizAnswer, QuizAttempt,
+                      Challenge, ChallengeFile, Event, FlagProgress, Hint, HintUnlock, QUESTION_TYPES, QuestionFile, QuizAnswer, QuizAttempt,
                       QuizQuestion, Setting, Solve, Submission, User, audit, utcnow)
 from . import scoreboard as sb_live
 from ..services import challenges as ch_svc
 from ..services import events as event_svc
 from ..services import quiz as quiz_svc
+from ..services import hints as hint_svc
+from ..services import access
+from ..models import event_challenges
 from ..security import generate_password, hash_password
 from ..services.users import (MAX_BULK_USERS, MAX_TEST_USERS, PASSWORD_LENGTH, bulk_create_users,
                               create_test_users, credentials_csv, wipe_test_users)
@@ -153,6 +156,7 @@ def index():
         "challenges": count(db.select(func.count(Challenge.id))),
         "solves": count(db.select(func.count(Solve.id))),
         "submissions": count(db.select(func.count(Submission.id))),
+        "uploads": uploads.disk_usage(),  # {"bytes", "files", "human"} of the uploads folder
     }
     recent = db.session.scalars(db.select(Submission).order_by(Submission.id.desc()).limit(10)).all()
     live_url = url_for("scoreboard.live", token=sb_live.live_token(), _external=True)
@@ -607,7 +611,8 @@ def _all_challenges() -> list[Challenge]:
 
 def _event_form_page(form: EventForm, ev: Event | None, selected: set[int]):
     return render_template("admin/event_form.html", form=form, event=ev,
-                           challenges=_all_challenges(), selected=selected,
+                           challenges=_all_challenges(), selected=selected, csrf_form=CsrfForm(),
+                           ordered=access.ordered_challenges(ev, visible_only=False) if ev is not None else [],
                            tz_name=current_app.config.get("TIMEZONE", "Asia/Baku"))
 
 
@@ -971,9 +976,12 @@ def quiz_question_edit(question_id: int):
         db.session.rollback()
         for e in errors:
             flash(e, "error")
+    allowed, max_mb, max_files = uploads.question_file_rules()
     return render_template("admin/question_form.html", ev=ev, q=q, v=_question_form_values(q),
                            form=CsrfForm(), labels=QTYPE_LABELS, types=QUESTION_TYPES,
-                           attempts=_attempt_count(ev))
+                           attempts=_attempt_count(ev), file_exts=", ".join(allowed),
+                           file_accept=",".join("." + e for e in allowed),
+                           file_max_mb=max_mb, file_max_files=max_files)
 
 
 @bp.post("/quiz/questions/<int:question_id>/<string:action>")
@@ -987,6 +995,7 @@ def quiz_question_action(question_id: int, action: str):
         if action == "delete":
             names = db.session.scalars(db.select(QuizAnswer.stored_name).where(
                 QuizAnswer.question_id == q.id, QuizAnswer.stored_name.is_not(None))).all()
+            names += [f.stored_name for f in q.files]  # attachments go with the question (cascade)
             ev.questions.remove(q)
             db.session.delete(q)
             quiz_svc.renumber(ev)
@@ -1098,6 +1107,243 @@ def quiz_answer_file(answer_id: int):
     resp.headers["Cache-Control"] = "private, no-store"
     _preview_csp(resp)
     return resp
+
+
+# ---- sequential mode, challenge order --------------------------------------------------------
+
+@bp.post("/events/<int:event_id>/sequential")
+@admin_required
+def event_sequential(event_id: int):
+    ev = _event_action(event_id)
+    if ev is not None:
+        raw = request.form.get("enabled")
+        ev.sequential_mode = (not ev.sequential_mode) if raw is None else raw in ("1", "on", "true", "yes")
+        _log("event.sequential", f"#{ev.id} {'on' if ev.sequential_mode else 'off'}")
+        db.session.commit()
+        flash(t("Sequential mode is on.") if ev.sequential_mode else t("Sequential mode is off."), "success")
+    return redirect(url_for("admin.event_edit", event_id=event_id))
+
+
+def _write_order(ev: Event, ordered_ids: list[int]) -> None:
+    for pos, cid in enumerate(ordered_ids, start=1):
+        db.session.execute(event_challenges.update()
+                           .where(event_challenges.c.event_id == ev.id, event_challenges.c.challenge_id == cid)
+                           .values(position=pos))
+
+
+@bp.post("/events/<int:event_id>/order")
+@admin_required
+def event_order(event_id: int):
+    """Either a full order (``order`` = ids, as repeated fields or comma-separated) or one move
+    (``challenge_id`` + ``direction`` up/down). Positions are rewritten as 1..n."""
+    ev = _event_action(event_id)
+    if ev is None:
+        return redirect(url_for("admin.event_edit", event_id=event_id))
+    current = [c.id for c in access.ordered_challenges(ev, visible_only=False)]
+    raw = ",".join(request.form.getlist("order"))
+    if raw.strip():
+        wanted = [int(x) for x in raw.replace(" ", "").split(",") if x.isdigit()]
+        if sorted(wanted) != sorted(current) or len(set(wanted)) != len(wanted):
+            flash(t("The order does not match this event's challenges."), "error")
+            return redirect(url_for("admin.event_edit", event_id=event_id))
+        new = wanted
+    else:
+        cid = request.form.get("challenge_id", type=int)
+        direction = request.form.get("direction")
+        if cid not in current or direction not in ("up", "down"):
+            abort(400)
+        i = current.index(cid)
+        j = i - 1 if direction == "up" else i + 1
+        new = list(current)
+        if 0 <= j < len(new):
+            new[i], new[j] = new[j], new[i]
+    _write_order(ev, new)
+    _log("event.order", f"#{ev.id} " + ",".join(map(str, new)))
+    db.session.commit()
+    flash(t("Order saved."), "success")
+    return redirect(url_for("admin.event_edit", event_id=event_id))
+
+
+# ---- hints -------------------------------------------------------------------------------------
+
+HINT_MAX_COST = 10000
+HINT_MAX_LEN = 5000
+
+
+def _hint_fields() -> dict | None:
+    """Validated text/text_az/cost from the form, or None (with a flash) when invalid."""
+    text = (request.form.get("text") or "").strip()
+    text_az = (request.form.get("text_az") or "").strip() or None
+    cost = _int("cost", 0, 0, HINT_MAX_COST)
+    if not text and not text_az:
+        flash(t("The hint text is required."), "error")
+        return None
+    if len(text) > HINT_MAX_LEN or len(text_az or "") > HINT_MAX_LEN:
+        flash(t("The hint is too long."), "error")
+        return None
+    if cost is None:
+        flash(t("The hint cost must be a whole number from 0 to {max}.", max=HINT_MAX_COST), "error")
+        return None
+    return {"text": text or text_az, "text_az": text_az, "cost": cost}
+
+
+def _hint_back(hint_or_item) -> str:
+    item = hint_svc.item_of(hint_or_item) if isinstance(hint_or_item, Hint) else hint_or_item
+    if isinstance(item, QuizQuestion):
+        return url_for("admin.quiz_question_edit", question_id=item.id) + "#hints"
+    return url_for("admin.challenge_edit", challenge_id=item.id) + "#hints"
+
+
+def _add_hint(item, **owner):
+    if _csrf_ok():
+        fields = _hint_fields()
+        if fields is not None:
+            last = max((h.position for h in item.hints), default=0)
+            h = Hint(position=last + 1, **owner, **fields)
+            db.session.add(h)
+            db.session.flush()
+            _log("hint.add", f"{'q' if 'question_id' in owner else 'ch'}#{item.id} hint#{h.id} cost={h.cost}")
+            db.session.commit()
+            flash(t("Hint added."), "success")
+    return redirect(_hint_back(item))
+
+
+@bp.post("/challenges/<int:challenge_id>/hints/add")
+@admin_required
+def challenge_hint_add(challenge_id: int):
+    ch = db.get_or_404(Challenge, challenge_id)
+    return _add_hint(ch, challenge_id=ch.id)
+
+
+@bp.post("/quiz/questions/<int:question_id>/hints/add")
+@admin_required
+def quiz_hint_add(question_id: int):
+    q = db.get_or_404(QuizQuestion, question_id)
+    return _add_hint(q, question_id=q.id)
+
+
+@bp.post("/hints/<int:hint_id>/edit")
+@admin_required
+def hint_edit(hint_id: int):
+    h = db.get_or_404(Hint, hint_id)
+    if _csrf_ok():
+        fields = _hint_fields()
+        if fields is not None:
+            # A new cost applies to later unlocks only; HintUnlock.cost_charged keeps what was paid.
+            for k, v in fields.items():
+                setattr(h, k, v)
+            _log("hint.edit", f"hint#{h.id} cost={h.cost}")
+            db.session.commit()
+            flash(t("Hint saved."), "success")
+    return redirect(_hint_back(h))
+
+
+@bp.post("/hints/<int:hint_id>/delete")
+@admin_required
+def hint_delete(hint_id: int):
+    h = db.get_or_404(Hint, hint_id)
+    back = _hint_back(h)
+    if _csrf_ok():
+        question_id = h.question_id
+        # Deleting a hint drops its unlocks too, which refunds what they cost.
+        refunded = db.session.execute(db.delete(HintUnlock).where(HintUnlock.hint_id == h.id)).rowcount or 0
+        db.session.delete(h)
+        _log("hint.delete", f"hint#{hint_id} unlocks_removed={refunded}")
+        db.session.commit()
+        if question_id is not None and refunded:
+            q = db.session.get(QuizQuestion, question_id)
+            if q is not None:
+                for att in db.session.scalars(db.select(QuizAttempt).where(
+                        QuizAttempt.event_id == q.event_id, QuizAttempt.submitted_at.is_not(None))):
+                    quiz_svc.recompute(att)
+                db.session.commit()
+        flash(t("Hint deleted."), "success")
+    return redirect(back)
+
+
+@bp.get("/events/<int:event_id>/hint-unlocks")
+@admin_required
+def event_hint_unlocks(event_id: int):
+    ev = db.get_or_404(Event, event_id)
+    rows = []
+    for u in hint_svc.unlocks_for_admin(ev):
+        item = hint_svc.item_of(u.hint) if u.hint is not None else None
+        rows.append({
+            "id": u.id,
+            "user_id": u.user_id,
+            "username": u.user.username if u.user is not None else None,
+            "hint_id": u.hint_id,
+            "item_kind": "question" if isinstance(item, QuizQuestion) else "challenge",
+            "item_id": item.id if item is not None else None,
+            "item_title": getattr(item, "title", None) or (f"#{getattr(item, 'position', '')}" if item else None),
+            "cost_charged": u.cost_charged,
+            "ip": u.ip,
+            "created_at": u.created_at.isoformat() if u.created_at else None,
+        })
+    return jsonify(event_id=ev.id, unlocks=rows)
+
+
+# ---- quiz question files -----------------------------------------------------------------------
+
+@bp.post("/quiz/questions/<int:question_id>/files/add")
+@admin_required
+def quiz_question_file_add(question_id: int):
+    q = db.get_or_404(QuizQuestion, question_id)
+    back = url_for("admin.quiz_question_edit", question_id=q.id) + "#files"
+    if not _csrf_ok():
+        return redirect(back)
+    allowed, max_mb, max_files = uploads.question_file_rules()
+    files = uploads.files_from(request, "files")
+    if not files:
+        flash(t("Choose a file."), "error")
+        return redirect(back)
+    if len(q.files) + len(files) > max_files:
+        flash(t("At most {n} files per question.", n=max_files), "error")
+        return redirect(back)
+    saved = []
+    try:
+        for fs in files:
+            saved.append(uploads.save(fs, allowed, max_mb))
+    except uploads.UploadError as e:
+        for s_ in saved:
+            uploads.remove(s_.stored_name)
+        flash(t(e.msg, **e.args_), "error")
+        return redirect(back)
+    for s_ in saved:
+        db.session.add(QuestionFile(question_id=q.id, stored_name=s_.stored_name, original_name=s_.original_name,
+                                    size=s_.size, sha256=s_.sha256))
+    _log("quiz.question.file.add", f"q#{q.id} " + ", ".join(s_.original_name for s_ in saved))
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        for s_ in saved:
+            uploads.remove(s_.stored_name)
+        raise
+    flash(t("File uploaded."), "success")
+    return redirect(back)
+
+
+@bp.post("/quiz/questions/<int:question_id>/files/<int:file_id>/delete")
+@admin_required
+def quiz_question_file_delete(question_id: int, file_id: int):
+    f = db.get_or_404(QuestionFile, file_id)
+    if f.question_id != question_id:
+        abort(404)
+    if _csrf_ok():
+        name = f.stored_name
+        db.session.delete(f)
+        _log("quiz.question.file.delete", f"q#{question_id} {f.original_name}")
+        db.session.commit()
+        uploads.remove(name)
+        flash(t("File deleted."), "success")
+    return redirect(url_for("admin.quiz_question_edit", question_id=question_id) + "#files")
+
+
+@bp.get("/uploads/usage.json")
+@admin_required
+def uploads_usage():
+    return jsonify(uploads.disk_usage())
 
 
 # ---- users ----------------------------------------------------------------------------------
@@ -1366,6 +1612,10 @@ def answer_approve(answer_id: int):
     if points is None:
         points = a.challenge.points
     points = max(0, min(points, 10000))
+    if a.event_id is not None:  # opened hints are deducted from the approved points (floor 0)
+        ev = db.session.get(Event, a.event_id)
+        if ev is not None:
+            points = hint_svc.net_points(points, hint_svc.solve_cost(ev, a.user_id, a.challenge))
     comment = request.form.get("comment", "").strip()[:2000]
     if not _review(a.id, "approved", points, comment):
         db.session.rollback()
