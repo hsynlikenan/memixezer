@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ..i18n import N_, localized, t
+from ..i18n import N_, current_lang, localized, t
 from flask import (Blueprint, abort, current_app, jsonify, render_template, request, send_file,
                    send_from_directory, url_for)
 from flask_login import current_user, login_required
@@ -10,7 +10,9 @@ from .. import uploads
 from ..extensions import client_ip, db, limiter
 from ..ratelimit import cooldown
 from ..models import (CATEGORIES, DIFFICULTIES, AnswerFile, AnswerSubmission, Challenge, ChallengeFile,
-                      FlagProgress, Solve, Submission, event_challenges)
+                      FlagProgress, Hint, Solve, Submission, event_challenges)
+from ..services import access
+from ..services import hints as hint_svc
 from ..services.events import active_event, current_or_last
 
 bp = Blueprint("challenges", __name__, url_prefix="/challenges")
@@ -18,6 +20,13 @@ bp = Blueprint("challenges", __name__, url_prefix="/challenges")
 NO_EVENT = N_("No active event right now.")
 EVENT_ENDED = N_("The event has ended.")
 EVENT_PAUSED = N_("Submissions are paused for a moment. Try again shortly.")
+LOCKED = N_("This item is locked. Solve the previous one first.")
+
+
+@bp.errorhandler(access.Locked)
+def _locked(_e):
+    # Only a fixed message: nothing about the locked item (title, text, hints, files) is sent.
+    return jsonify(ok=False, correct=False, points=0, locked=True, message=t(LOCKED)), 403
 
 
 def closed_message(ev) -> str | None:
@@ -42,8 +51,11 @@ def _get_challenge(challenge_id: int, ev=None) -> Challenge:
     ch = db.session.get(Challenge, challenge_id)
     if ch is None:
         abort(404)
-    if not current_user.is_admin and (not ch.is_visible or not _in_event(ev, ch.id)):
-        abort(404)
+    if not current_user.is_admin:
+        if not ch.is_visible or not _in_event(ev, ch.id):
+            abort(404)
+        # Sequential mode: an existing but still locked challenge answers 403 (see _locked).
+        access.require_unlocked(ev, current_user, ch)
     return ch
 
 
@@ -78,12 +90,25 @@ def index():
         solved = set(db.session.scalars(db.select(Solve.challenge_id).where(
             Solve.user_id == current_user.id, Solve.event_id == ev.id)))
     challenges = db.session.scalars(query).all() if query is not None else []
+    # Sequential mode: players get full data only for unlocked challenges (in event order);
+    # locked ones are passed as number + lock stubs, never as Challenge objects.
+    items, locked_items = [], []
+    if ev is not None and not current_user.is_admin:
+        items = access.item_states(ev, current_user)
+        open_ids = {s["id"] for s in items if not s["locked"]}
+        challenges = [c for c in challenges if c.id in open_ids]
+        if ev.sequential_mode:
+            rank = {s["id"]: s["number"] for s in items}
+            challenges.sort(key=lambda c: rank.get(c.id, 0))
+        locked_items = [access.locked_stub(s["number"]) for s in items if s["locked"]]
+        items = [s if not s["locked"] else access.locked_stub(s["number"]) for s in items]
     event_ids = set()
     if ev is not None and current_user.is_admin:
         event_ids = {c.id for c in ev.challenges}
     return render_template("challenges/list.html", challenges=challenges, event=ev, event_ids=event_ids,
                            categories=CATEGORIES, difficulties=DIFFICULTIES, category=category,
-                           difficulty=difficulty, solved=solved)
+                           difficulty=difficulty, solved=solved, items=items, locked_items=locked_items,
+                           sequential=bool(ev is not None and ev.sequential_mode))
 
 
 @bp.get("/<int:challenge_id>")
@@ -96,7 +121,8 @@ def detail(challenge_id: int):
     found = len(_found_indexes(ev, ch.id)) if ch.flag_mode == "all" else 0
     return jsonify(id=ch.id, title=localized(ch, "title"), category=ch.category, difficulty=ch.difficulty,
                    points=ch.points, description=localized(ch, "description"), solved=_is_solved(ev, ch.id),
-                   has_file=bool(ch.file_path), file_name=ch.file_name, hint=ch.hint or "", files=files,
+                   has_file=bool(ch.file_path), file_name=ch.file_name, files=files,
+                   hints=hint_svc.visible_hints(ev, current_user, ch, current_lang()) if ev is not None else [],
                    flag_mode=ch.flag_mode, flag_total=ch.flag_count if ch.flag_mode == "all" else 1,
                    flag_found=found, accepts_flags=ch.accepts_flags, accepts_answers=ch.accepts_answers)
 
@@ -137,9 +163,9 @@ def submit(challenge_id: int):
         return _submit_partial(ev, ch, index)
     awarded = 0
     if correct:
+        awarded = hint_svc.net_points(ch.points, hint_svc.solve_cost(ev, current_user.id, ch))
         db.session.add(Solve(event_id=ev.id, user_id=current_user.id, challenge_id=ch.id,
-                             points_awarded=ch.points))
-        awarded = ch.points
+                             points_awarded=awarded))
     try:
         db.session.commit()
     except IntegrityError:  # concurrent duplicate solve: unique constraint blocks double points
@@ -166,14 +192,15 @@ def _submit_partial(ev, ch: Challenge, index: int):
         msg = (t("You already found this flag. {n}/{m} flags found.", n=len(found), m=total) if already
                else t("Correct flag! {n}/{m} flags found.", n=len(found), m=total))
         return jsonify(correct=True, partial=True, progress=len(found), total=total, points=0, message=msg)
-    db.session.add(Solve(event_id=ev.id, user_id=current_user.id, challenge_id=ch.id, points_awarded=ch.points))
+    awarded = hint_svc.net_points(ch.points, hint_svc.solve_cost(ev, current_user.id, ch))
+    db.session.add(Solve(event_id=ev.id, user_id=current_user.id, challenge_id=ch.id, points_awarded=awarded))
     try:
         db.session.commit()
     except IntegrityError:  # another request completed the set first: points are awarded once
         db.session.rollback()
         return jsonify(correct=True, progress=total, total=total, points=0, message=t("Already solved."))
-    return jsonify(correct=True, progress=total, total=total, points=ch.points,
-                   message=t("Correct! +{n} points.", n=ch.points))
+    return jsonify(correct=True, progress=total, total=total, points=awarded,
+                   message=t("Correct! +{n} points.", n=awarded))
 
 
 @bp.get("/<int:challenge_id>/files/<int:file_id>")
@@ -189,7 +216,39 @@ def file_download(challenge_id: int, file_id: int):
         abort(404)
     if not path.is_file():
         abort(404)
-    return send_file(path, as_attachment=True, download_name=f.original_name, mimetype="application/octet-stream")
+    return _attachment(send_file(path, as_attachment=True, download_name=f.original_name,
+                                 mimetype="application/octet-stream"))
+
+
+def _attachment(resp):
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@bp.post("/<int:challenge_id>/hints/<int:hint_id>/unlock")
+@login_required
+@limiter.limit("30 per minute")
+@cooldown("ctf-hint")
+def hint_unlock(challenge_id: int, hint_id: int):
+    """Open a paid hint. The text is sent only here, after the unlock row exists."""
+    ev = active_event()
+    msg = closed_message(ev)
+    if msg:
+        return jsonify(ok=False, message=msg), 403
+    ch = _get_challenge(challenge_id, ev)          # 404 outside the event, 403 while locked
+    hint = db.session.get(Hint, hint_id)
+    if hint is None or hint.challenge_id != ch.id:
+        abort(404)
+    try:
+        res = hint_svc.unlock(ev, current_user, hint, client_ip())
+    except hint_svc.HintError as e:
+        if str(e) == "locked":
+            raise access.Locked(ch.id)
+        abort(404)
+    return jsonify(ok=True, id=hint.id, hint=hint.localized_text(current_lang()),
+                   cost=int(res.unlock.cost_charged or 0), charged=bool(res.charged),
+                   charged_now=int(res.cost or 0))
 
 
 @bp.get("/<int:challenge_id>/file")
@@ -199,8 +258,8 @@ def download(challenge_id: int):
     if not ch.file_path:
         abort(404)
     folder = current_app.config.get("UPLOAD_FOLDER") or Path(current_app.root_path).parent / "uploads"
-    return send_from_directory(folder, ch.file_path, as_attachment=True,
-                               download_name=ch.file_name or ch.file_path)
+    return _attachment(send_from_directory(folder, ch.file_path, as_attachment=True,
+                               download_name=ch.file_name or ch.file_path))
 
 
 # ------------------------------------------------------------ written answers

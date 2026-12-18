@@ -1,4 +1,5 @@
 {% extends "admin/_layout.html" %}
+{% from "admin/_hints.html" import hints_panel %}
 {% block admin_title %}{{ t('Edit question') if q else t('Add question') }} · {{ ev.title }}{% endblock %}
 {% block admin_content %}
 <div class="panel">
@@ -31,6 +32,9 @@
       <div class="field"><label for="negative_points">{{ t("Negative marking (points lost for a wrong answer)") }}</label><input class="input" type="number" id="negative_points" name="negative_points" min="0" max="10000" value="{{ v.negative_points }}"></div>
       <div class="field"><label for="hint_penalty">{{ t("Hint penalty") }}</label><input class="input" type="number" id="hint_penalty" name="hint_penalty" min="0" max="10000" value="{{ v.hint_penalty }}"></div>
     </div>
+    {% if q and q.hints %}
+    <p class="muted">{{ t("This question uses the hints listed below; the single legacy hint is not shown to competitors.") }}</p>
+    {% endif %}
     <div class="field">
       <label for="hint">{{ t("Hint (optional)") }}</label>
       <textarea id="hint" name="hint" rows="2" maxlength="2000">{{ v.hint or '' }}</textarea>
@@ -45,4 +49,36 @@
     </div>
   </form>
 </div>
+
+{% if q %}
+<div class="panel" id="files">
+  <h2>{{ t("Files") }}</h2>
+  {% if q.files %}
+  <table class="table">
+    <thead><tr><th>{{ t("Name") }}</th><th>{{ t("Size") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for f in q.files %}
+      <tr>
+        <td><a href="{{ url_for('quiz.question_file', question_id=q.id, file_id=f.id) }}"><code>{{ f.original_name }}</code></a></td>
+        <td>{{ f.size|human_size }}</td>
+        <td><form method="post" action="{{ url_for('admin.quiz_question_file_delete', question_id=q.id, file_id=f.id) }}"
+                  data-confirm="{{ t('Delete this file?') }}">{{ form.csrf_token }}<button type="submit" class="btn btn--danger btn--sm">{{ t("Delete") }}</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">{{ t("No files yet.") }}</p>{% endif %}
+  {% if q.files|length < file_max_files %}
+  <form method="post" enctype="multipart/form-data" class="inline-form" action="{{ url_for('admin.quiz_question_file_add', question_id=q.id) }}">
+    {{ form.csrf_token }}
+    <label for="qfiles">{{ t("Add files") }}</label>
+    <input type="file" id="qfiles" name="files" multiple accept="{{ file_accept }}" data-max-mb="{{ file_max_mb }}" required>
+    <button type="submit" class="btn btn--gold btn--sm">{{ t("Upload") }}</button>
+  </form>
+  {% endif %}
+  <p class="muted">{{ t("Up to {n} files, {mb} MB each. Allowed: {exts}.", n=file_max_files, mb=file_max_mb, exts=file_exts) }}</p>
+</div>
+
+{{ hints_panel(q, url_for('admin.quiz_hint_add', question_id=q.id), form.csrf_token) }}
+{% endif %}
 {% endblock %}

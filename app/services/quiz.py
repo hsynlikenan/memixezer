@@ -4,8 +4,10 @@ Rules
 * answers are accepted only while the quiz event is running (callers check ``closed_message``);
 * an attempt is open until "Submit all"; after that it is read-only;
 * auto-graded types (short / single / multi) are scored on submit:
-  correct -> points - hint_penalty (if the hint was revealed), wrong or empty -> -negative_points;
+  correct -> points - paid hint costs (services.hints, floor 0), wrong or empty -> -negative_points;
+  the legacy hint_penalty / hint_used pair is no longer used for scoring;
 * long text and file answers start ungraded (is_correct None) and are scored by an admin;
+  a positive manual grade is reduced by the same hint costs (floor 0);
 * attempt.score = sum of the awarded points of its graded answers, recomputed after manual grading;
 * double submit is impossible: submit() only acts on an attempt whose submitted_at is NULL, using a
   conditional UPDATE so two concurrent requests cannot both grade it.
@@ -141,14 +143,21 @@ def is_answered(q: QuizQuestion, a: QuizAnswer | None) -> bool:
 
 
 # --------------------------------------------------------------------------- grading
-def grade_answer(q: QuizQuestion, a: QuizAnswer) -> None:
+def _hint_costs(att: QuizAttempt) -> dict[tuple[int, int], int]:
+    from . import hints as hint_svc  # lazy: hints -> access -> quiz
+    return hint_svc.cost_by_question(att.event_id, att.user_id)
+
+
+def grade_answer(q: QuizQuestion, a: QuizAnswer, hint_cost: int = 0) -> None:
+    """``hint_cost``: points charged for this user's opened hints of ``q`` (HintUnlock)."""
+    from .hints import net_points
     if not q.auto_graded:
         a.is_correct, a.points = None, None
         return
     ok = is_answered(q, a) and q.grade(stored_value(q, a))
     a.is_correct = ok
     if ok:
-        a.points = max(0, q.points - (q.hint_penalty if a.hint_used else 0))
+        a.points = net_points(q.points, hint_cost)
     else:
         a.points = -abs(q.negative_points or 0) if is_answered(q, a) else 0
 
@@ -168,13 +177,14 @@ def submit(ev, att: QuizAttempt, rollback: bool = True) -> bool:
         return False
     db.session.refresh(att)
     have = answers_map(att)
+    costs = _hint_costs(att)  # read after the conditional UPDATE above took the write lock
     for q in ev.questions:
         a = have.get(q.id)
         if a is None:  # unanswered questions are recorded so results show them
             a = QuizAnswer(attempt_id=att.id, question_id=q.id, value="")
             db.session.add(a)
             att.answers.append(a)
-        grade_answer(q, a)
+        grade_answer(q, a, costs.get((att.user_id, q.id), 0))
     recompute(att)
     return True
 
@@ -191,8 +201,12 @@ def manual_grade(a: QuizAnswer, points: int | None, comment: str) -> None:
     if points is None:
         a.is_correct, a.points = None, None
     else:
+        from .hints import net_points
         points = max(-abs(q.negative_points or 0), min(q.points, points))
-        a.points, a.is_correct = points, points > 0
+        a.is_correct = points > 0  # correctness (and sequential unlock) uses the grade itself
+        if points > 0:
+            points = net_points(points, _hint_costs(a.attempt).get((a.attempt.user_id, q.id), 0))
+        a.points = points
     a.comment = comment[:2000] or None
     recompute(a.attempt)
 

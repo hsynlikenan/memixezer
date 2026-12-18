@@ -6,6 +6,9 @@
   <div class="kpi"><div class="kpi__num" data-count="{{ kpis.challenges }}">{{ kpis.challenges }}</div><div class="kpi__label">{{ t("Challenges") }}</div></div>
   <div class="kpi"><div class="kpi__num" data-count="{{ kpis.solves }}">{{ kpis.solves }}</div><div class="kpi__label">{{ t("Solves") }}</div></div>
   <div class="kpi"><div class="kpi__num" data-count="{{ kpis.submissions }}">{{ kpis.submissions }}</div><div class="kpi__label">{{ t("Submissions") }}</div></div>
+  {% if kpis.uploads is defined %}
+  <div class="kpi" title="{{ t('{n} files', n=kpis.uploads.files) }}"><div class="kpi__num">{{ kpis.uploads.human }}</div><div class="kpi__label">{{ t("Upload disk usage") }}</div></div>
+  {% endif %}
 </div>
 
 <div class="admin-switches">

@@ -6,7 +6,7 @@
     <div class="page__head reveal">
       <p class="eyebrow">{{ t("The arena") }}</p>
       <h1 class="page__title">{{ t("Challenges") }}</h1>
-      {% if event %}<p class="muted">{{ event.title }} · {{ t("{solved} of {total} solved.", solved=solved|length, total=challenges|length) }} {{ t("Pick a card to read the brief and submit your flag.") }}</p>{% endif %}
+      {% if event %}<p class="muted">{% if sequential|default(false) %}<span class="seq-badge">{{ t("Sequential mode") }}</span> {% endif %}{{ event.title }} · {{ t("{solved} of {total} solved.", solved=solved|length, total=(challenges|length) + (locked_items|default([])|length)) }} {{ t("Pick a card to read the brief and submit your flag.") }}</p>{% endif %}
     </div>
 
     {% if preview %}
@@ -49,6 +49,7 @@
                 data-detail-url="{{ url_for('challenges.detail', challenge_id=c.id) }}"
                 data-submit-url="{{ url_for('admin.challenge_preview_check', challenge_id=c.id) if preview else url_for('challenges.submit', challenge_id=c.id) }}"
                 data-file-url="{{ url_for('challenges.download', challenge_id=c.id) }}"
+                {% if not preview %}data-hint-url="{{ url_for('challenges.hint_unlock', challenge_id=c.id, hint_id=0) }}"{% endif %}
                 {% if not preview %}data-answer-url="{{ url_for('challenges.answer', challenge_id=c.id) }}"
                 data-answers-url="{{ url_for('challenges.my_answers', challenge_id=c.id) }}"{% endif %}
                 aria-haspopup="dialog">
@@ -62,6 +63,13 @@
             {% if not c.is_visible and not preview %}<span class="badge-hidden">{{ t("Hidden") }}</span>{% endif %}
           </span>
         </button>
+      {% endfor %}
+      {% for it in locked_items|default([]) %}
+        <div class="lock-card" aria-disabled="true" title="{{ t("This item is locked. Solve the previous one first.") }}">
+          <span class="lock-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+          <span class="lock-card__num">#{{ it.number }}</span>
+          <span class="sr-only">{{ t("Locked") }}</span>
+        </div>
       {% endfor %}
     </div>
     <p class="empty{{ '' if ns.shown == 0 else ' hidden' }}" id="cards-empty">
@@ -77,7 +85,7 @@
     <p class="modal__meta" id="m-meta"></p>
     <h2 class="modal__title" id="m-title">{{ t("Loading…") }}</h2>
     <div class="modal__desc" id="m-desc"></div>
-    <details class="modal__hint" id="m-hint" hidden><summary>{{ t("Hint") }}</summary><p id="m-hint-text"></p></details>
+    <section class="hint-list" id="m-hints" data-hint-wait="{{ cooldown_remaining('ctf-hint') }}" hidden aria-label="{{ t("Hints") }}"></section>
     <a class="modal__file btn btn--outline btn--sm" id="m-file" href="#" download hidden>{{ t("Download file") }}</a>
     <ul class="file-list" id="m-files" hidden aria-label="{{ t("Files") }}"></ul>
     <p class="flag-progress" id="m-progress" hidden></p>

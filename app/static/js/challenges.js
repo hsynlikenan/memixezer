@@ -91,8 +91,7 @@
     mProgress.textContent = t("{n}/{m} flags found", { n: found, m: total });
     mProgress.hidden = false;
   }
-  var mHint = document.getElementById("m-hint");
-  var mHintText = document.getElementById("m-hint-text");
+  var mHints = document.getElementById("m-hints");
   var mForm = document.getElementById("m-form");
   var mFlag = document.getElementById("m-flag");
   var mResult = document.getElementById("m-result");
@@ -224,7 +223,7 @@
     mFile.hidden = true;
     renderFiles([]);
     showProgress(0, 0);
-    if (mHint) { mHint.hidden = true; mHint.open = false; mHintText.textContent = ""; }
+    renderHints([], card, seq);
     setResult("");
     resetAnswers();
     mForm.hidden = false;
@@ -244,7 +243,7 @@
         mMeta.textContent = t(d.category) + " · " + t(d.difficulty) + " · " + d.points + " " + t("pts");
         mTitle.textContent = d.title;
         renderDescription(d.description);
-        if (mHint && d.hint) { mHintText.textContent = d.hint; mHint.hidden = false; }
+        renderHints(d.hints, card, seq);
         if (d.has_file) {
           mFile.href = card.dataset.fileUrl;
           mFile.textContent = t("Download {name}", { name: d.file_name || t("file") });
@@ -289,6 +288,115 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") closeModal();
   });
+
+  // ------------------------------------------------------------------ hints
+  // Each hint shows its number and cost; the text is fetched only after the player confirms the
+  // price. Opened hints come back with the detail JSON, so they stay visible after a reload.
+  function hintCost(n) { return n > 0 ? t("{n} pts", { n: n }) : t("Free"); }
+
+  function hintText(box, text) {
+    var p = document.createElement("p");
+    p.className = "hint__text";
+    p.textContent = text;
+    box.appendChild(p);
+  }
+
+  function hintButton(h, box, card, seq) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn--outline btn--sm hint__unlock";
+    btn.textContent = t("Open hint");
+    var msg = document.createElement("p");
+    msg.className = "hint__msg";
+    msg.setAttribute("role", "status");
+    btn.ctfCanEnable = function () { return eventOpen; };
+    btn.addEventListener("click", function () {
+      var cost = Number(h.cost) || 0;
+      var ask = cost > 0 ? t("This hint costs {n} points.", { n: cost }) + "\n" + t("Open it?")
+                         : t("This hint is free. Open it?");
+      if (!window.confirm(ask)) return;
+      btn.disabled = true;
+      msg.textContent = "";
+      var url = (card.dataset.hintUrl || "").replace(/\/hints\/0\/unlock$/, "/hints/" + h.id + "/unlock");
+      fetch(url, { method: "POST", credentials: "same-origin",
+                   headers: { "Accept": "application/json", "X-CSRFToken": csrf } })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (d) { return { r: r, d: d }; });
+        })
+        .then(function (x) {
+          if (seq !== requestSeq) return;
+          if (x.r.ok && x.d.ok) {
+            btn.remove();
+            msg.remove();
+            box.classList.add("is-open");
+            hintText(box, x.d.hint || "");
+            if (hintsCooldown) hintsCooldown.dataset.until = String(Date.now() + 1000 * cooldownWindow());
+            Array.prototype.forEach.call(mHints.querySelectorAll(".hint__unlock"), function (b) {
+              cooldownBtn(b, cooldownWindow());
+            });
+            return;
+          }
+          msg.textContent = x.d.message || t("Could not open the hint. Try again.");
+          if (x.r.status === 429) { cooldownBtn(btn, x.d.retry_after || x.r.headers.get("Retry-After")); return; }
+          btn.disabled = false;
+        })
+        .catch(function () {
+          if (seq !== requestSeq) return;
+          msg.textContent = t("Could not open the hint. Try again.");
+          btn.disabled = false;
+        });
+    });
+    box.appendChild(btn);
+    box.appendChild(msg);
+    var left = remainingHintCooldown();
+    if (left > 0) cooldownBtn(btn, left);
+    else if (!eventOpen) btn.disabled = true;
+  }
+
+  // The hint cooldown is shared by every hint of the page (server scope "ctf-hint").
+  var hintsCooldown = mHints;
+  function cooldownWindow() {
+    var meta = document.querySelector('meta[name="submit-cooldown"]');
+    return meta ? parseInt(meta.getAttribute("content"), 10) || 0 : 0;
+  }
+  function remainingHintCooldown() {
+    if (!hintsCooldown) return 0;
+    var until = Number(hintsCooldown.dataset.until || 0);
+    return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
+  }
+  if (mHints) {
+    var initial = parseInt(mHints.dataset.hintWait || "0", 10) || 0;
+    if (initial > 0) mHints.dataset.until = String(Date.now() + initial * 1000);
+  }
+
+  function renderHints(list, card, seq) {
+    if (!mHints) return;
+    mHints.textContent = "";
+    list = list || [];
+    mHints.hidden = !list.length;
+    if (!list.length) return;
+    var head = document.createElement("h3");
+    head.className = "hint-list__title";
+    head.textContent = t("Hints");
+    mHints.appendChild(head);
+    list.forEach(function (h) {
+      var box = document.createElement("div");
+      box.className = "hint" + (h.unlocked ? " is-open" : "");
+      var top = document.createElement("div");
+      top.className = "hint__head";
+      var name = document.createElement("strong");
+      name.textContent = t("Hint {n}", { n: h.number });
+      var price = document.createElement("span");
+      price.className = "hint__cost";
+      price.textContent = hintCost(Number(h.cost) || 0);
+      top.appendChild(name);
+      top.appendChild(price);
+      box.appendChild(top);
+      if (h.unlocked || typeof h.text === "string") hintText(box, h.text || "");
+      else if (card.dataset.hintUrl) hintButton(h, box, card, seq);
+      mHints.appendChild(box);
+    });
+  }
 
   // -------------------------------------------------------------- submission
   function shake() {

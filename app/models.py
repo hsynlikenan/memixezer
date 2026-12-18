@@ -113,6 +113,8 @@ class Challenge(db.Model):
     submissions = db.relationship("Submission", back_populates="challenge", cascade="all, delete-orphan")
     files = db.relationship("ChallengeFile", back_populates="challenge", cascade="all, delete-orphan",
                             order_by="ChallengeFile.id")
+    hints = db.relationship("Hint", cascade="all, delete-orphan", order_by="(Hint.position, Hint.id)",
+                            primaryjoin="Challenge.id == Hint.challenge_id")
 
     @property
     def accepts_flags(self) -> bool:
@@ -220,6 +222,8 @@ event_challenges = db.Table(
     "event_challenges",
     db.Column("event_id", db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), primary_key=True),
     db.Column("challenge_id", db.Integer, db.ForeignKey("challenges.id", ondelete="CASCADE"), primary_key=True),
+    # Order of the challenge inside the event (sequential mode); 0 = unordered, ties by id.
+    db.Column("position", db.Integer, nullable=False, default=0, server_default="0"),
 )
 
 
@@ -256,6 +260,8 @@ class Event(db.Model):
     kind = db.Column(db.String(8), nullable=False, default="ctf", server_default="ctf")  # ctf | quiz
     quiz_one_by_one = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
     quiz_attempts = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    # Sequential ("Bandit") mode: item N+1 stays locked until item N is solved.
+    sequential_mode = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
 
     challenges = db.relationship("Challenge", secondary=event_challenges, order_by="Challenge.id")
     questions = db.relationship("QuizQuestion", back_populates="event", cascade="all, delete-orphan",
@@ -469,6 +475,10 @@ class QuizQuestion(db.Model):
     case_sensitive = db.Column(db.Boolean, nullable=False, default=False)
 
     event = db.relationship("Event", back_populates="questions")
+    hints = db.relationship("Hint", cascade="all, delete-orphan", order_by="(Hint.position, Hint.id)",
+                            primaryjoin="QuizQuestion.id == Hint.question_id")
+    files = db.relationship("QuestionFile", back_populates="question", cascade="all, delete-orphan",
+                            order_by="QuestionFile.id")
 
     @property
     def auto_graded(self) -> bool:
@@ -584,3 +594,59 @@ class RateLimit(db.Model):
 
     key = db.Column(db.String(160), primary_key=True)
     last_at = db.Column(db.Float, nullable=False)
+
+
+class Hint(db.Model):
+    """A hint of a challenge or a quiz question. Its text is sent only after it is opened;
+    opening costs `cost` points (deducted from that item's reward, never below 0)."""
+    __tablename__ = "hints"
+    __table_args__ = (
+        CheckConstraint("(challenge_id IS NULL) <> (question_id IS NULL)", name="ck_hints_owner"),
+        CheckConstraint("cost >= 0", name="ck_hints_cost"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    challenge_id = db.Column(db.Integer, db.ForeignKey("challenges.id", ondelete="CASCADE"), index=True)
+    question_id = db.Column(db.Integer, db.ForeignKey("quiz_questions.id", ondelete="CASCADE"), index=True)
+    text = db.Column(db.Text, nullable=False, default="")
+    text_az = db.Column(db.Text)
+    cost = db.Column(db.Integer, nullable=False, default=0)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    def localized_text(self, lang: str) -> str:
+        return (self.text_az or self.text) if lang == "az" else (self.text or self.text_az or "")
+
+
+class HintUnlock(db.Model):
+    """One user opened one hint in one event. The unique key makes the charge happen once,
+    even for double clicks or parallel requests."""
+    __tablename__ = "hint_unlocks"
+    __table_args__ = (UniqueConstraint("event_id", "user_id", "hint_id", name="uq_hint_unlock"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    hint_id = db.Column(db.Integer, db.ForeignKey("hints.id", ondelete="CASCADE"), nullable=False, index=True)
+    cost_charged = db.Column(db.Integer, nullable=False, default=0)
+    ip = db.Column(db.String(64))
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    hint = db.relationship("Hint")
+    user = db.relationship("User")
+    event = db.relationship("Event")
+
+
+class QuestionFile(db.Model):
+    """An attachment of a quiz question (same storage rules as ChallengeFile)."""
+    __tablename__ = "question_files"
+
+    id = db.Column(db.Integer, primary_key=True)
+    question_id = db.Column(db.Integer, db.ForeignKey("quiz_questions.id", ondelete="CASCADE"), nullable=False, index=True)
+    stored_name = db.Column(db.String(64), nullable=False, unique=True)
+    original_name = db.Column(db.String(255), nullable=False)
+    size = db.Column(db.Integer, nullable=False, default=0)
+    sha256 = db.Column(db.String(64), nullable=False, default="")
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    question = db.relationship("QuizQuestion", back_populates="files")

@@ -1,0 +1,45 @@
+{# Multiple paid hints of a challenge or quiz question. Each hint is its own small form, so this
+   panel sits outside the main item form (forms cannot nest). #}
+{% macro hints_panel(item, add_url, csrf) %}
+<div class="panel" id="hints">
+  <h2>{{ t("Hints") }}</h2>
+  <p class="muted">{{ t("Competitors confirm the cost before a hint opens. The cost is subtracted from their score once; opened hints stay visible. Cost: 0 to 10000 points.") }}</p>
+  {% for h in item.hints|sort(attribute='position') %}
+  <form method="post" class="hint-edit" action="{{ url_for('admin.hint_edit', hint_id=h.id) }}">
+    {{ csrf }}
+    <div class="hint-edit__head">
+      <strong>{{ t("Hint {n}", n=loop.index) }}</strong>
+      <label class="hint-edit__cost">{{ t("Cost (points)") }}
+        <input class="input" type="number" name="cost" min="0" max="10000" step="1" value="{{ h.cost }}" required></label>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label for="hint-text-{{ h.id }}">{{ t("Hint text") }}</label>
+        <textarea id="hint-text-{{ h.id }}" name="text" rows="2" maxlength="5000">{{ h.text or '' }}</textarea></div>
+      <div class="field"><label for="hint-text-az-{{ h.id }}">{{ t("Hint text") }} (AZ)</label>
+        <textarea id="hint-text-az-{{ h.id }}" name="text_az" rows="2" maxlength="5000">{{ h.text_az or '' }}</textarea></div>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn--outline btn--sm">{{ t("Save") }}</button>
+      <button type="submit" class="btn btn--danger btn--sm" formaction="{{ url_for('admin.hint_delete', hint_id=h.id) }}"
+              data-confirm="{{ t('Delete this hint? Points already paid for it are refunded.') }}">{{ t("Delete") }}</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="muted">{{ t("No hints yet.") }}</p>
+  {% endfor %}
+
+  <form method="post" class="hint-edit hint-edit--new" action="{{ add_url }}">
+    {{ csrf }}
+    <h3>{{ t("Add hint") }}</h3>
+    <div class="form-grid">
+      <div class="field"><label for="hint-new-text">{{ t("Hint text") }}</label>
+        <textarea id="hint-new-text" name="text" rows="2" maxlength="5000" required></textarea></div>
+      <div class="field"><label for="hint-new-text-az">{{ t("Hint text") }} (AZ)</label>
+        <textarea id="hint-new-text-az" name="text_az" rows="2" maxlength="5000"></textarea></div>
+      <div class="field"><label for="hint-new-cost">{{ t("Cost (points)") }}</label>
+        <input class="input" type="number" id="hint-new-cost" name="cost" min="0" max="10000" step="1" value="0" required></div>
+    </div>
+    <button type="submit" class="btn btn--gold btn--sm">{{ t("Add hint") }}</button>
+  </form>
+</div>
+{% endmacro %}

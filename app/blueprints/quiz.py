@@ -12,16 +12,26 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect, rend
 from flask_login import current_user, login_required
 
 from .. import uploads
-from ..extensions import db, limiter
+from ..extensions import client_ip, db, limiter
 from ..ratelimit import cooldown
-from ..i18n import t
-from ..models import QuizAnswer, QuizQuestion
+from ..i18n import N_, current_lang, t
+from ..models import Hint, QuestionFile, QuizAnswer, QuizQuestion
+from ..services import access
+from ..services import hints as hint_svc
 from ..services import quiz as quiz_svc
 from ..services.events import active_event
 from .admin import QTYPE_LABELS
 from .challenges import closed_message
 
 bp = Blueprint("quiz", __name__, url_prefix="/quiz")
+
+LOCKED = N_("This item is locked. Solve the previous one first.")
+
+
+@bp.errorhandler(access.Locked)
+def _locked(_e):
+    # Generic answer: never says which question it is or what it contains.
+    return jsonify(ok=False, locked=True, message=t(LOCKED)), 403
 
 
 
@@ -32,6 +42,11 @@ def _fromjson_list(raw) -> list:
     except (TypeError, ValueError):
         return []
     return [x for x in v if isinstance(x, int)] if isinstance(v, list) else []
+
+
+@bp.app_template_filter("human_size")
+def _human_size(n) -> str:
+    return uploads.human_size(n)
 
 
 def _file_cfg():
@@ -58,7 +73,15 @@ def _question(ev, question_id: int) -> QuizQuestion:
     q = db.session.get(QuizQuestion, question_id)
     if q is None or q.event_id != ev.id:
         abort(404)
+    if not current_user.is_admin:
+        access.require_unlocked(ev, current_user, q)
     return q
+
+
+def _attachment(resp):
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @bp.get("/")
@@ -70,7 +93,15 @@ def index():
         msg = t("The running event is not a quiz.")
     if msg:
         return render_template("quiz/page.html", ev=None, closed=msg)
-    questions = list(ev.questions)
+    all_questions = list(ev.questions)
+    questions, items, locked_items = all_questions, [], []
+    if not current_user.is_admin:
+        items = access.item_states(ev, current_user)
+        open_ids = {it["id"] for it in items if not it["locked"]}
+        number = {it["id"]: it["number"] for it in items}
+        questions = sorted((q for q in all_questions if q.id in open_ids), key=lambda q: number.get(q.id, 0))
+        items = [access.locked_stub(it["number"]) if it["locked"] else it for it in items]
+        locked_items = [it for it in items if it.get("locked")]
     att = None if current_user.is_admin else quiz_svc.open_attempt(ev, current_user.id)
     history = [] if current_user.is_admin else [a for a in quiz_svc.attempts_of(ev, current_user.id)
                                                  if a.submitted_at is not None]
@@ -82,7 +113,9 @@ def index():
                            answers=quiz_svc.answers_map(att), editable=att is not None, labels=QTYPE_LABELS,
                            history=history, pending=pending, can_start=can_start,
                            attempts_left=max(0, max(1, ev.quiz_attempts or 1) - len(history) - (1 if att else 0)),
-                           file_types=", ".join(types), file_mb=mb, max_score=sum(q.points for q in questions))
+                           file_types=", ".join(types), file_mb=mb, max_score=sum(q.points for q in all_questions),
+                           items=items, locked_items=locked_items, sequential=bool(ev.sequential_mode),
+                           hints={q.id: hint_svc.visible_hints(ev, current_user, q, current_lang()) for q in questions})
 
 
 @bp.post("/start")
@@ -152,15 +185,81 @@ def hint(question_id: int):
     if att is None:
         return _refuse(t("You have no open attempt."), 409)
     q = _question(ev, question_id)
-    if not q.hint:
+    h = hint_svc.legacy_question_hint(q)
+    if h is None:
+        abort(404)
+    # Charged once through the hint system (uq_hint_unlock); scoring reads HintUnlock, not hint_used.
+    try:
+        res = hint_svc.unlock(ev, current_user, h, client_ip())
+    except hint_svc.HintError as e:
+        db.session.rollback()
+        if str(e) == "no open attempt":
+            return _refuse(t("This attempt was already submitted."), 409)
+        if str(e) == "locked":
+            raise access.Locked(q.id)
         abort(404)
     a = quiz_svc.answer_for(att, q)
-    a.hint_used = True
+    a.hint_used = True  # display flag only
     if not quiz_svc.still_open(att):
         db.session.rollback()
         return _refuse(t("This attempt was already submitted."), 409)
     db.session.commit()
-    return jsonify(ok=True, hint=q.hint, penalty=q.hint_penalty or 0)
+    charged = int(res.unlock.cost_charged or 0)
+    return jsonify(ok=True, id=h.id, hint=h.localized_text(current_lang()), penalty=charged, cost=charged,
+                   charged=bool(res.charged), charged_now=int(res.cost or 0))
+
+
+@bp.post("/hints/<int:hint_id>/unlock")
+@login_required
+@limiter.limit("30 per minute")
+@cooldown("quiz-hint")
+def hint_unlock(hint_id: int):
+    ev, msg = _live_quiz()
+    if msg:
+        return _refuse(msg)
+    hint = db.session.get(Hint, hint_id)
+    if hint is None or hint.question_id is None:
+        abort(404)
+    q = _question(ev, hint.question_id)  # 404 outside the event, 403 if locked
+    try:
+        res = hint_svc.unlock(ev, current_user, hint, client_ip())
+    except hint_svc.HintError as e:
+        db.session.rollback()
+        if str(e) == "locked":
+            raise access.Locked(q.id)
+        if str(e) == "no open attempt":
+            return _refuse(t("You have no open attempt."), 409)
+        abort(404)
+    return jsonify(ok=True, id=hint.id, hint=hint.localized_text(current_lang()),
+                   cost=int(res.unlock.cost_charged or 0), charged=bool(res.charged),
+                   charged_now=int(res.cost or 0))
+
+
+@bp.get("/questions/<int:question_id>/files/<int:file_id>")
+@login_required
+@limiter.limit("60 per minute")
+def question_file(question_id: int, file_id: int):
+    ev = active_event()
+    if current_user.is_admin:
+        # Admins may fetch any question file, even outside a running event.
+        q = db.session.get(QuizQuestion, question_id)
+        if q is None:
+            abort(404)
+    else:
+        if closed_message(ev) or not ev.is_quiz:
+            abort(404)  # event inactive: no downloads
+        q = _question(ev, question_id)
+    f = db.session.get(QuestionFile, file_id)
+    if f is None or f.question_id != q.id:
+        abort(404)
+    try:
+        path = uploads.safe_path(f.stored_name)
+    except uploads.UploadError:
+        abort(404)
+    if not path.is_file():
+        abort(404)
+    return _attachment(send_file(path, as_attachment=True, download_name=f.original_name or path.name,
+                                 mimetype="application/octet-stream", max_age=0))
 
 
 @bp.post("/file/<int:question_id>")
@@ -216,8 +315,8 @@ def answer_file(answer_id: int):
         abort(404)
     if not path.is_file():
         abort(404)
-    return send_file(path, as_attachment=True, download_name=a.original_name or path.name,
-                     mimetype="application/octet-stream")
+    return _attachment(send_file(path, as_attachment=True, download_name=a.original_name or path.name,
+                                 mimetype="application/octet-stream"))
 
 
 @bp.post("/submit")
@@ -234,7 +333,10 @@ def submit():
         flash(t("You have no open attempt."), "error")
         return redirect(url_for("quiz.index"))
     # Save the final state of the form first, so nothing typed after the last autosave is lost.
+    open_ids = access.unlocked_ids(ev, current_user)
     for q in ev.questions:
+        if q.id not in open_ids:
+            continue
         key = f"q{q.id}"
         if q.qtype in ("short", "long") and key in request.form:
             quiz_svc.set_value(q, quiz_svc.answer_for(att, q), request.form.getlist(key))

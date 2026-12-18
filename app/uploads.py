@@ -217,6 +217,38 @@ def human_size(n: int | None) -> str:
     return f"{n} B"
 
 
+# Fallback allow-list for quiz question files, used when the config does not define one.
+QUESTION_FILE_EXTENSIONS = ("zip", "gz", "tar", "pdf", "png", "jpg", "txt", "pcap")
+
+
+def question_file_rules() -> tuple[list[str], int, int]:
+    """(allowed extensions, max MB per file, max files per question) for quiz question files.
+
+    The config may narrow the list but never widen it beyond QUESTION_FILE_EXTENSIONS."""
+    cfg = current_app.config
+    allowed = [e for e in (cfg.get("QUESTION_FILE_EXTENSIONS") or QUESTION_FILE_EXTENSIONS)
+               if e in QUESTION_FILE_EXTENSIONS]
+    return allowed, int(cfg.get("QUESTION_FILE_MAX_MB") or 25), int(cfg.get("QUESTION_MAX_FILES") or 10)
+
+
+def disk_usage(folder: Path | None = None) -> dict:
+    """Total size and count of stored uploads (top level of the upload folder, temp files excluded)."""
+    folder = folder or upload_dir()
+    total = count = 0
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        entries = []
+    for p in entries:
+        try:
+            if p.is_file() and not p.is_symlink() and not p.name.startswith(".") and p.suffix != ".part":
+                total += p.stat().st_size
+                count += 1
+        except OSError:
+            continue
+    return {"bytes": total, "files": count, "human": human_size(total)}
+
+
 def files_from(request, field: str) -> list:
     return [f for f in request.files.getlist(field) if f and f.filename]
 
